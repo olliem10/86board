@@ -13,7 +13,7 @@
 
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { readFileSync, existsSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, mkdirSync, writeFileSync, copyFileSync } from 'node:fs';
 import { readFile, writeFile, rename, appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +49,9 @@ loadEnvFile();
 const DATA_DIR = path.resolve(ROOT, process.env.DATA_DIR || 'data');
 const EXPORT_DIR = path.resolve(ROOT, process.env.EXPORT_DIR || 'exports');
 const STYLES_FILE = path.resolve(ROOT, process.env.STYLES_FILE || 'styles.json');
+// Behind a hosting service's HTTPS proxy (TRUST_PROXY=1): read the visitor's
+// address and https from the proxy's headers, and mark the PIN cookie Secure.
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const BOARD_FILE = path.join(DATA_DIR, 'board.json');
 const LOG_FILE = path.join(DATA_DIR, 'log.ndjson');
 const SECRET_FILE = path.join(DATA_DIR, 'secret');
@@ -65,6 +68,15 @@ const HOST = process.env.HOST || '127.0.0.1';
 
 mkdirSync(DATA_DIR, { recursive: true });
 mkdirSync(EXPORT_DIR, { recursive: true });
+
+// On a host the style list lives on the data disk (STYLES_FILE=/data/styles.json),
+// so Settings changes survive a redeploy. The first start copies the repo's list there.
+const REPO_STYLES = path.join(ROOT, 'styles.json');
+if (!existsSync(STYLES_FILE)) {
+  mkdirSync(path.dirname(STYLES_FILE), { recursive: true });
+  copyFileSync(REPO_STYLES, STYLES_FILE);
+  console.log(`Style list copied from the repo to ${STYLES_FILE}.`);
+}
 
 // ---------- Sessions (signed cookie; changing the PIN signs everyone out) ----------
 
@@ -90,9 +102,22 @@ function readSession(req) {
   return want.length === got.length && crypto.timingSafeEqual(want, got) ? { expires } : null;
 }
 
-function sessionCookie(token, maxAgeSec) {
-  // Add "; Secure" when served over HTTPS (any real deployment must be HTTPS).
-  return `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeSec}`;
+const isHttps = (req) => req.socket.encrypted
+  || (TRUST_PROXY && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
+
+function sessionCookie(req, token, maxAgeSec) {
+  // Secure when served over HTTPS, so the cookie is never sent over plain http.
+  return `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeSec}${isHttps(req) ? '; Secure' : ''}`;
+}
+
+// The visitor's address, for the wrong-PIN limit. Behind a proxy, the last
+// X-Forwarded-For entry is the one the proxy added, so it can't be faked.
+function clientIp(req) {
+  if (TRUST_PROXY) {
+    const last = String(req.headers['x-forwarded-for'] || '').split(',').pop().trim();
+    if (last) return last;
+  }
+  return req.socket.remoteAddress || '';
 }
 
 const pinMatches = (given) => crypto.timingSafeEqual(
@@ -487,7 +512,7 @@ function readJson(req) {
 }
 
 async function handleApi(req, res, pathname) {
-  const ip = req.socket.remoteAddress || '';
+  const ip = clientIp(req);
 
   if (pathname === '/api/session' && req.method === 'GET') {
     const s = readSession(req);
@@ -509,11 +534,11 @@ async function handleApi(req, res, pathname) {
     tries.delete(ip);
     const { token, expires } = makeSession();
     return json(res, 200, { unlocked: true, expires },
-      { 'Set-Cookie': sessionCookie(token, SESSION_HOURS * 3600) });
+      { 'Set-Cookie': sessionCookie(req, token, SESSION_HOURS * 3600) });
   }
 
   if (pathname === '/api/lock' && req.method === 'POST') {
-    return json(res, 200, { unlocked: false }, { 'Set-Cookie': sessionCookie('', 0) });
+    return json(res, 200, { unlocked: false }, { 'Set-Cookie': sessionCookie(req, '', 0) });
   }
 
   // Everything below needs an unlocked iPad.
@@ -629,6 +654,9 @@ async function handleApi(req, res, pathname) {
 const server = http.createServer(async (req, res) => {
   try {
     const { pathname } = new URL(req.url, 'http://localhost');
+
+    // For the host's health check: says only that the server is up.
+    if (pathname === '/healthz') return json(res, 200, { ok: true });
 
     if (pathname.startsWith('/api/')) return await handleApi(req, res, pathname);
 

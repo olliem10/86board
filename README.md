@@ -40,6 +40,39 @@ the server and delete `data/`.
 To try it from a phone or second computer on your own Wi-Fi, start it with `HOST=0.0.0.0 node server.js`
 and open `http://<this laptop's address>:8686`. Not on the work iPads until approved.
 
+## Hosting
+
+**Only once James, Lauren and New Balance IT have approved hosting** (see `docs/BRIEF.md`).
+
+The board needs **one always-on Node server with a disk**, such as Render, Railway or Fly.io. It
+**won't run on Vercel or other serverless hosts.** Those can't save files, can run several copies
+that don't share a board, and cut off the live updates.
+
+Set up the service like this:
+
+| Setting | Value |
+| --- | --- |
+| Start command | `node server.js` (no build step, no packages to install) |
+| Node version | 20 or newer |
+| Persistent disk | mounted at `/data` |
+| Instances | exactly **1**, with autoscaling off; two copies would show two different boards |
+| Health check path | `/healthz` |
+
+Environment variables, set in the host's dashboard and never in the repo:
+
+| Variable | Value | Why |
+| --- | --- | --- |
+| `EDIT_PIN` | the 6-digit store PIN | the server won't start without it |
+| `HOST` | `0.0.0.0` | accept connections from the host's network |
+| `TRUST_PROXY` | `1` | the host's HTTPS proxy: marks the PIN cookie Secure and applies the wrong-PIN limit per visitor |
+| `DATA_DIR` | `/data` | board, log and sign-in key on the disk |
+| `EXPORT_DIR` | `/data/exports` | daily CSV backups on the disk |
+| `STYLES_FILE` | `/data/styles.json` | the style list on the disk, so Settings changes survive a redeploy |
+
+`PORT` is set by the host. On first start the server copies the repo's `styles.json` to the disk.
+After that, Settings changes are saved only on the host, and the repo's `styles.json` isn't used again.
+Use the site's HTTPS address: the PIN cookie and the Home Screen app need it.
+
 ## How the sync works
 
 - Every device shows the same board. A change on one appears on the others within a second or two.
