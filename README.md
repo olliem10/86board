@@ -14,7 +14,8 @@ The full brief and rules are in [docs/BRIEF.md](docs/BRIEF.md).
 |---|---|
 | `styles.json` | The style list and each style's size range. **Size ranges are placeholders** (`"unconfirmed": true`): replace them from the shelf labels. |
 | `public/` | The web page (HTML, CSS, JS). Colours are placeholders in `public/colours.css`. |
-| `server.js` | Dev server (Node.js, no packages to install). |
+| `server.js` | The server (Node.js). On the laptop it needs no packages. |
+| `store.js` | Where the board is saved: files in `data/` on the laptop, or a Postgres database when `DATABASE_URL` is set. |
 | `.env` | Private settings, including `EDIT_PIN`. Git-ignored: copy `.env.example` to `.env`. |
 
 ## Run it
@@ -44,34 +45,57 @@ and open `http://<this laptop's address>:8686`. Not on the work iPads until appr
 
 **Only once James, Lauren and New Balance IT have approved hosting** (see `docs/BRIEF.md`).
 
-The board needs **one always-on Node server with a disk**, such as Render, Railway or Fly.io. It
-**won't run on Vercel or other serverless hosts.** Those can't save files, can run several copies
-that don't share a board, and cut off the live updates.
+The board needs **one always-on Node server** and somewhere permanent to save the board, History and
+style list. It **won't run on Vercel or other serverless hosts**, which run several short-lived
+copies that can't share one board or keep live updates open. There are two ways to set it up:
 
-Set up the service like this:
+- **A free database (Render free plan + Neon):** set `DATABASE_URL` and everything is saved in
+  Postgres. Free, but Render's free plan sleeps after about 15 minutes without visitors, and the
+  first visit after that waits about a minute while it wakes up.
+- **A paid host with a disk:** save to files on the host's disk instead (see below).
 
-| Setting | Value |
-| --- | --- |
-| Start command | `node server.js` (no build step, no packages to install) |
-| Node version | 20 or newer |
-| Persistent disk | mounted at `/data` |
-| Instances | exactly **1**, with autoscaling off; two copies would show two different boards |
-| Health check path | `/healthz` |
+### Render (free) with a Neon database
 
-Environment variables, set in the host's dashboard and never in the repo:
+1. On [Neon](https://neon.tech), create a free project and copy its connection string
+   (`postgresql://…?sslmode=require`).
+2. On [Render](https://render.com), create a **Web Service** from this repo:
+
+   | Setting | Value |
+   | --- | --- |
+   | Branch | `main` |
+   | Build command | `npm install` |
+   | Start command | `node server.js` |
+   | Instance type | Free |
+   | Health check path | `/healthz` |
+   | Instances | exactly **1**; two copies would show two different boards |
+
+3. Environment variables, set in Render's dashboard and never in the repo:
+
+   | Variable | Value | Why |
+   | --- | --- | --- |
+   | `EDIT_PIN` | the 6-digit store PIN | the server won't start without it |
+   | `DATABASE_URL` | the Neon connection string | where the board, History, style list and sign-in key are saved |
+   | `HOST` | `0.0.0.0` | accept connections from Render's network |
+   | `TRUST_PROXY` | `1` | Render's HTTPS proxy: marks the PIN cookie Secure and applies the wrong-PIN limit per visitor |
+   | `NODE_VERSION` | `22` | |
+
+   Don't set `DATA_DIR`, `EXPORT_DIR` or `STYLES_FILE`: they're only for a host with a disk.
+
+On first start the server creates two tables (`nb86_kv`, `nb86_log`) and copies the repo's
+`styles.json` into the database. After that, Settings changes are saved only in the database, and the
+repo's `styles.json` isn't used again. The full log can be downloaded as CSV from History; there are
+no daily CSV files with a database. Use the site's HTTPS address: the PIN cookie and the Home Screen
+app need it.
+
+### A paid host with a disk (Render paid, Railway, Fly.io)
+
+Same as above, but leave out `DATABASE_URL`, attach a persistent disk at `/data`, and set:
 
 | Variable | Value | Why |
 | --- | --- | --- |
-| `EDIT_PIN` | the 6-digit store PIN | the server won't start without it |
-| `HOST` | `0.0.0.0` | accept connections from the host's network |
-| `TRUST_PROXY` | `1` | the host's HTTPS proxy: marks the PIN cookie Secure and applies the wrong-PIN limit per visitor |
 | `DATA_DIR` | `/data` | board, log and sign-in key on the disk |
 | `EXPORT_DIR` | `/data/exports` | daily CSV backups on the disk |
 | `STYLES_FILE` | `/data/styles.json` | the style list on the disk, so Settings changes survive a redeploy |
-
-`PORT` is set by the host. On first start the server copies the repo's `styles.json` to the disk.
-After that, Settings changes are saved only on the host, and the repo's `styles.json` isn't used again.
-Use the site's HTTPS address: the PIN cookie and the Home Screen app need it.
 
 ## How the sync works
 
