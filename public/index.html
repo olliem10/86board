@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>86 Board</title>
+  <link rel="stylesheet" href="colours.css">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="grid.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>86 Board</h1>
+    <ul class="legend" aria-label="Key">
+      <li><span class="key key-in" aria-hidden="true"></span>In stock</li>
+      <li><span class="key key-out" aria-hidden="true">X</span>Out</li>
+      <li><span class="key key-last" aria-hidden="true">/</span>Last pair</li>
+      <li><span class="key key-na" aria-hidden="true"></span>Not made</li>
+    </ul>
+    <p class="hint">Tap: in stock ↔ X · Hold: last pair /</p>
+  </header>
+
+  <p id="placeholder-warning" class="warning" hidden>
+    Test version: made-up stock data, and size ranges are placeholders (not yet confirmed from shelf labels).
+  </p>
+
+  <main class="board-wrap" id="board-wrap">
+    <p class="loading" id="loading">Loading…</p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,13 @@
+/* New Balance colours: ALL PLACEHOLDERS.
+   Replace with the exact codes from New Balance's brand guidelines
+   (ask management or marketing). This is the only file to change. */
+:root {
+  --nb-red: #CF0A2C;        /* placeholder: replace with the official NB red */
+  --nb-black: #111111;      /* placeholder */
+  --nb-white: #FFFFFF;
+  --nb-grey-light: #F2F2F2; /* placeholder */
+  --nb-grey: #767676;       /* placeholder */
+
+  /* Font: the NB brand font if provided, otherwise the iPad's system font. */
+  --nb-font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
