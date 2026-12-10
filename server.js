@@ -1,22 +1,25 @@
-// 86 Board dev server. Node.js built-ins only: nothing to install.
+// 86 Board server. On the laptop it uses Node.js built-ins only: nothing to install.
+// On a host it can keep its data in Postgres instead (DATABASE_URL; see store.js).
 // DEVELOPMENT USE WITH MADE-UP DATA ONLY (docs/BRIEF.md, sections 8 and 9).
 // The real shared store must be approved by James, Lauren and New Balance IT.
 //
 // What it does:
-// - Holds the ONE shared board (status, last checked, change log) in data/.
+// - Holds the ONE shared board (status, last checked, change log) in data/,
+//   or in a Postgres database when DATABASE_URL is set.
 // - Pushes every change to every connected iPad straight away (Server-Sent Events).
 // - Accepts queued changes from iPads that were offline. Latest change wins per
 //   cell; every change, winning or not, goes in the log.
 // - Checks the 6-digit store PIN (EDIT_PIN, from .env) here on the server.
 //   A correct PIN unlocks that iPad for 12 hours. Viewing needs it too.
-// - Writes yesterday's log to exports/ as a CSV once a day.
+// - Writes yesterday's log to exports/ as a CSV once a day (file store only).
 
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { readFileSync, existsSync, statSync, mkdirSync, writeFileSync, copyFileSync } from 'node:fs';
-import { readFile, writeFile, rename, appendFile, mkdir } from 'node:fs/promises';
+import { readFileSync, existsSync } from 'node:fs';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openStore } from './store.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -44,17 +47,11 @@ function loadEnvFile() {
 }
 loadEnvFile();
 
-// Where the board lives. The defaults are right for normal use; tests point
-// these somewhere else so they can never touch the real board or style list.
-const DATA_DIR = path.resolve(ROOT, process.env.DATA_DIR || 'data');
+// Daily CSV backups (file store only). DATA_DIR and STYLES_FILE are read in store.js.
 const EXPORT_DIR = path.resolve(ROOT, process.env.EXPORT_DIR || 'exports');
-const STYLES_FILE = path.resolve(ROOT, process.env.STYLES_FILE || 'styles.json');
 // Behind a hosting service's HTTPS proxy (TRUST_PROXY=1): read the visitor's
 // address and https from the proxy's headers, and mark the PIN cookie Secure.
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
-const BOARD_FILE = path.join(DATA_DIR, 'board.json');
-const LOG_FILE = path.join(DATA_DIR, 'log.ndjson');
-const SECRET_FILE = path.join(DATA_DIR, 'secret');
 
 const PIN = process.env.EDIT_PIN || '';
 if (!/^\d{6}$/.test(PIN)) {
@@ -66,23 +63,14 @@ const PORT = Number(process.env.PORT) || 8686;
 // Only this laptop by default. Set HOST=0.0.0.0 to test from another device on your own Wi-Fi.
 const HOST = process.env.HOST || '127.0.0.1';
 
-mkdirSync(DATA_DIR, { recursive: true });
-mkdirSync(EXPORT_DIR, { recursive: true });
+// ---------- Stored data (files, or Postgres when DATABASE_URL is set) ----------
 
-// On a host the style list lives on the data disk (STYLES_FILE=/data/styles.json),
-// so Settings changes survive a redeploy. The first start copies the repo's list there.
-const REPO_STYLES = path.join(ROOT, 'styles.json');
-if (!existsSync(STYLES_FILE)) {
-  mkdirSync(path.dirname(STYLES_FILE), { recursive: true });
-  copyFileSync(REPO_STYLES, STYLES_FILE);
-  console.log(`Style list copied from the repo to ${STYLES_FILE}.`);
-}
+const store = await openStore({ root: ROOT, env: process.env });
+const saved = await store.load();
 
 // ---------- Sessions (signed cookie; changing the PIN signs everyone out) ----------
 
-if (!existsSync(SECRET_FILE)) writeFileSync(SECRET_FILE, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
-const SESSION_KEY = crypto.createHmac('sha256', readFileSync(SECRET_FILE, 'utf8').trim())
-  .update(`session:${PIN}`).digest();
+const SESSION_KEY = crypto.createHmac('sha256', saved.secret).update(`session:${PIN}`).digest();
 
 const sign = (text) => crypto.createHmac('sha256', SESSION_KEY).update(text).digest('base64url');
 
@@ -139,38 +127,18 @@ function triesLeft(ip) {
   return { blocked: false, t };
 }
 
-// ---------- Style list (re-read when styles.json is edited) ----------
+// ---------- Style list (held in memory; saved by Settings changes) ----------
+// After editing styles.json by hand, restart the server to load it.
 
-let stylesCache = { mtime: 0, byCode: new Map() };
-function styleByCode(code) {
-  const mtime = statSync(STYLES_FILE).mtimeMs;
-  if (mtime !== stylesCache.mtime) {
-    const data = JSON.parse(readFileSync(STYLES_FILE, 'utf8'));
-    stylesCache = { mtime, byCode: new Map(data.styles.map((s) => [s.code, s])) };
-  }
-  return stylesCache.byCode.get(code);
+let styleList = saved.styles;
+let stylesByCode = new Map();
+function setStyleList(d) {
+  styleList = d;
+  stylesByCode = new Map(d.styles.map((s) => [s.code, s]));
 }
-
-const readStyles = () => JSON.parse(readFileSync(STYLES_FILE, 'utf8'));
-
-// Same layout as the hand-edited file: one style per line, easy to read in a diff.
-function formatStyles(d) {
-  const { styles, sizes, ...rest } = d;
-  const head = Object.entries(rest).map(([k, v]) => ` ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
-  const line = (s) => `  { "code": ${JSON.stringify(s.code)}, "group": ${JSON.stringify(s.group)}, `
-    + `"unconfirmed": ${s.unconfirmed !== false}, "sizes": ${JSON.stringify(s.sizes)} }`;
-  return ['{', ...head, ` "sizes": ${JSON.stringify(sizes)},`, ' "styles": [',
-    styles.map(line).join(',\n'), ' ]', '}', ''].join('\n');
-}
-
-async function writeStyles(d) {
-  const text = formatStyles(d);
-  JSON.parse(text); // never write a file that won't load
-  const tmp = `${STYLES_FILE}.tmp`;
-  await writeFile(tmp, text);
-  await rename(tmp, STYLES_FILE);
-  stylesCache.mtime = 0;
-}
+setStyleList(styleList);
+const styleByCode = (code) => stylesByCode.get(code);
+const readStyles = () => structuredClone(styleList);
 
 // ---------- Settings: add / edit / remove / reorder styles ----------
 // Settings changes need a live connection (they change the shape of the board),
@@ -281,29 +249,12 @@ const DEMO_STATUS = {
   '993GL': { '8': 'out' },
 };
 
-const board = existsSync(BOARD_FILE)
-  ? JSON.parse(readFileSync(BOARD_FILE, 'utf8'))
-  : { demo: true, status: structuredClone(DEMO_STATUS), meta: {}, lastChecked: null };
+const board = saved.board
+  || { demo: true, status: structuredClone(DEMO_STATUS), meta: {}, lastChecked: null };
 // board.status: { code: { size: 'out' | 'last' } }    (missing = in stock)
 // board.meta:   { code: { size: { at, id } } }        (the change that set the cell)
 
-const seenIds = new Set();
-if (existsSync(LOG_FILE)) {
-  for (const line of readFileSync(LOG_FILE, 'utf8').split('\n')) {
-    if (line) seenIds.add(JSON.parse(line).id);
-  }
-}
-
-// The data folder is re-created if it goes missing while the server runs, so a
-// deleted folder can never make changes fail.
-const ensureDataDir = () => mkdir(DATA_DIR, { recursive: true });
-
-async function appendLog(lines) {
-  await ensureDataDir();
-  await appendFile(LOG_FILE, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
-}
-
-let saving = Promise.resolve();
+const seenIds = new Set(saved.ids);
 
 // Runs board and settings writes one after another, never interleaved.
 let writeQueue = Promise.resolve();
@@ -311,16 +262,6 @@ function serial(fn) {
   const run = writeQueue.then(fn);
   writeQueue = run.catch(() => {});
   return run;
-}
-function saveBoard() {
-  // One write at a time; write to a temp file then rename, so a crash can't leave half a file.
-  saving = saving.then(async () => {
-    await ensureDataDir();
-    const tmp = `${BOARD_FILE}.tmp`;
-    await writeFile(tmp, JSON.stringify(board));
-    await rename(tmp, BOARD_FILE);
-  }).catch((err) => console.error('Saving the board failed:', err));
-  return saving;
 }
 
 const cellState = (code, size) => board.status[code]?.[size] || 'in';
@@ -411,10 +352,7 @@ const snapshot = () => ({ status: board.status, lastChecked: board.lastChecked, 
 
 // ---------- Log export (CSV) ----------
 
-async function readLog() {
-  if (!existsSync(LOG_FILE)) return [];
-  return (await readFile(LOG_FILE, 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l));
-}
+const readLog = async () => (await store.readLog()).entries;
 
 function csvCell(v) {
   let s = v == null ? '' : String(v);
@@ -447,8 +385,11 @@ async function exportYesterday() {
   await writeFile(file, toCsv(entries));
   console.log(`Daily backup written: exports/86board-log-${day}.csv (${entries.length} entries)`);
 }
-exportYesterday().catch((err) => console.error('Daily backup failed:', err));
-setInterval(() => exportYesterday().catch((err) => console.error('Daily backup failed:', err)), 3_600_000).unref();
+// With Postgres the log is kept in the database (and downloadable as CSV), so no files.
+if (store.kind === 'files') {
+  exportYesterday().catch((err) => console.error('Daily backup failed:', err));
+  setInterval(() => exportYesterday().catch((err) => console.error('Daily backup failed:', err)), 3_600_000).unref();
+}
 
 // ---------- HTTP ----------
 
@@ -575,13 +516,12 @@ async function handleApi(req, res, pathname) {
       const out = changes.map((c) => applyChange(c, receivedAt, lines));
       if (lines.length) {
         try {
-          await appendLog(lines);
+          await store.commit({ log: lines, board });
         } catch (err) {
           Object.assign(board, before);
           for (const l of lines) seenIds.delete(l.id);
           throw err;
         }
-        await saveBoard();
       }
       return { results: out, logLines: lines };
     });
@@ -602,26 +542,24 @@ async function handleApi(req, res, pathname) {
     if (!INITIALS.test(by)) return json(res, 400, { error: 'Initials needed (1 to 4 letters).' });
     if (seenIds.has(c.id)) return json(res, 200, { ok: true, duplicate: true, snapshot: snapshot() });
 
-    // One write at a time, so two iPads can't overwrite each other's edit of styles.json.
-    // If the log can't be written, styles.json and the board are put back as they were.
+    // One write at a time, so two iPads can't overwrite each other's edit of the style list.
+    // If it can't be saved, the style list and the board are put back as they were.
     const result = await serial(async () => {
       const original = readStyles();
       const before = structuredClone({ status: board.status, meta: board.meta, lastChecked: board.lastChecked });
       const data = structuredClone(original);
       const r = applySetting(c, data);
       if (r.error) return r;
-      await writeStyles(data);
       const now = new Date().toISOString();
       const entry = { id: c.id, type: 'style', action: c.action, at: now, receivedAt: now, code: r.code, details: r.details, by, applied: true };
       try {
-        await appendLog([entry]);
+        await store.commit({ log: [entry], board, styles: data, previousStyles: original });
       } catch (err) {
-        await writeStyles(original);
         Object.assign(board, before);
         throw err;
       }
+      setStyleList(data);
       seenIds.add(c.id);
-      await saveBoard();
       return r;
     }).catch((err) => { console.error('Settings change failed:', err); return { status: 500, error: 'Could not save. Try again.' }; });
 
@@ -634,8 +572,8 @@ async function handleApi(req, res, pathname) {
   if (pathname === '/api/log' && req.method === 'GET') {
     // Newest first, for the History screen.
     const limit = Math.min(Number(new URL(req.url, 'http://localhost').searchParams.get('limit')) || 200, 1000);
-    const log = await readLog();
-    return json(res, 200, { entries: log.slice(-limit).reverse(), total: log.length });
+    const { entries, total } = await store.readLogNewest(limit);
+    return json(res, 200, { entries: entries.reverse(), total });
   }
 
   if (pathname === '/api/log.csv' && req.method === 'GET') {
@@ -665,7 +603,8 @@ const server = http.createServer(async (req, res) => {
     // The style list sits behind the PIN like the rest of the board's data.
     if (pathname === '/styles.json') {
       if (!readSession(req)) return json(res, 401, { error: 'locked' });
-      return sendFile(res, STYLES_FILE, 'no-store');
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+      return res.end(JSON.stringify(styleList));
     }
 
     // The page itself (HTML, CSS, JS) holds no stock information, so it loads
@@ -684,5 +623,6 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`86 Board dev server: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   console.log('Made-up data only. Do not use on the work iPads until approved.');
-  if (board.demo) console.log('Board started from made-up demo data. Delete the data/ folder to start again.');
+  console.log(store.kind === 'postgres' ? 'Saving to the Postgres database (DATABASE_URL).' : `Saving to ${store.dataDir}.`);
+  if (board.demo) console.log('Board started from made-up demo data.');
 });
