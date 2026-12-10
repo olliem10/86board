@@ -162,6 +162,9 @@ const cellState = (code, size) => board.status[code]?.[size] || 'in';
 
 const INITIALS = /^[A-Z]{1,4}$/;
 const ID = /^[A-Za-z0-9-]{8,64}$/;
+// How a cell change was made: tap, long-press, Delivery mode, or Undo.
+const SOURCES = ['tap', 'hold', 'delivery', 'undo'];
+const SOURCE_LABELS = { tap: 'tap', hold: 'long-press', delivery: 'delivery', undo: 'undo' };
 
 // Latest change wins: compare the time the change was made on the iPad, then the id as a tie-break.
 const isNewer = (at, id, prev) => !prev || at > prev.at || (at === prev.at && id > prev.id);
@@ -189,6 +192,7 @@ function applyChange(c, receivedAt, logLines) {
   if (!style || !style.sizes.includes(c.size)) return { id: c.id, ok: false, error: 'not a size on the board' };
   if (!['in', 'out', 'last'].includes(c.to)) return { id: c.id, ok: false, error: 'bad state' };
 
+  const source = SOURCES.includes(c.source) ? c.source : 'tap';
   const from = cellState(c.code, c.size);
   const prev = board.meta[c.code]?.[c.size];
   const applied = isNewer(at, c.id, prev);
@@ -204,7 +208,7 @@ function applyChange(c, receivedAt, logLines) {
     (board.meta[c.code] ||= {})[c.size] = { at, id: c.id };
   }
   seenIds.add(c.id);
-  logLines.push({ id: c.id, type: 'cell', at, receivedAt, code: c.code, size: c.size, from, to: c.to, by, applied });
+  logLines.push({ id: c.id, type: 'cell', source, at, receivedAt, code: c.code, size: c.size, from, to: c.to, by, applied });
   return { id: c.id, ok: true, applied, ...current(c) };
 }
 
@@ -254,7 +258,8 @@ function csvCell(v) {
 function toCsv(entries) {
   const head = ['made at', 'received at', 'what', 'style', 'size', 'from', 'to', 'by', 'result'];
   const rows = entries.map((e) => [
-    e.at, e.receivedAt, e.type === 'checked' ? 'marked as checked' : 'cell change',
+    e.at, e.receivedAt,
+    e.type === 'checked' ? 'marked as checked' : `cell change (${SOURCE_LABELS[e.source] || 'tap'})`,
     e.code, e.size, e.from, e.to, e.by,
     e.applied ? 'applied' : 'overridden by a newer change',
   ]);

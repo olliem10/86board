@@ -7,7 +7,11 @@ import { el } from './dom.js';
 const MAX_SIZE_STEP = 1; // nearest-size suggestions look at most 1 UK size up or down
 const SIZE_TOKEN = /^(uk)?\d{1,2}([.,]5|½)?$/i;
 
-export function initSearch({ board, getState, markGroupStarts }) {
+/**
+ * getRowFilter(): returns a function (style) => boolean while a grid filter
+ * such as "Only styles with an X" is on, otherwise null.
+ */
+export function initSearch({ board, getState, markGroupStarts, getRowFilter }) {
   const shoeInput = document.getElementById('q-shoe');
   const sizeInput = document.getElementById('q-size');
   const clearBtn = document.getElementById('q-clear');
@@ -15,6 +19,7 @@ export function initSearch({ board, getState, markGroupStarts }) {
   const answer = document.getElementById('answer');
   const wrap = document.getElementById('board-wrap');
 
+  const emptyNote = el('p', { class: 'empty-note', role: 'status' });
   let lastKey = '';
 
   // ---------- Parsing ----------
@@ -125,13 +130,22 @@ export function initSearch({ board, getState, markGroupStarts }) {
   function apply() {
     const { shoe, sizeText, size } = parse();
     const sizeOnBoard = size && board.sizes.includes(size);
+    // The answer card always answers for the searched styles; the
+    // "Only styles with an X" filter only narrows the rows on the grid.
     const shown = board.styles.filter((s) => matches(s, shoe));
-    const shownCodes = new Set(shown.map((s) => s.code));
+    const rowFilter = getRowFilter?.();
+    const rowCodes = new Set(shown.filter((s) => !rowFilter || rowFilter(s)).map((s) => s.code));
 
     for (const row of document.querySelectorAll('.board tbody tr')) {
-      row.hidden = !shownCodes.has(row.dataset.code);
+      row.hidden = !rowCodes.has(row.dataset.code);
     }
     markGroupStarts();
+
+    emptyNote.textContent = rowFilter && !rowCodes.size
+      ? (shoe ? 'None of these styles has an X.' : 'No styles have an X right now.')
+      : '';
+    emptyNote.hidden = !emptyNote.textContent;
+    if (emptyNote.parentElement !== wrap) wrap.append(emptyNote);
 
     document.querySelectorAll('.board .col-hit').forEach((c) => c.classList.remove('col-hit'));
     if (sizeOnBoard) {

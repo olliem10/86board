@@ -10,7 +10,7 @@ const LABELS = { in: 'in stock', out: 'out of stock', last: 'last pair' };
 
 /**
  * board: { styles, sizes, status }   status = { code: { size: 'out' | 'last' } }
- * onChange(code, size, newState): called when someone taps or long-presses a cell.
+ * onChange(code, size, newState, source): called when someone taps ('tap') or long-presses ('hold') a cell.
  */
 export function createGrid(board, onChange) {
   // 'in' | 'out' | 'last' | 'na' (not made)
@@ -86,7 +86,9 @@ export function createGrid(board, onChange) {
 
   function wireCells(table) {
     let press = null; // { button, x, y, timer, fired }
-    const change = (button, state) => onChange(button.dataset.code, button.dataset.size, state);
+    // source: 'tap' or 'hold' (long-press), kept in the log.
+    const change = (button, state, source = 'hold') =>
+      onChange(button.dataset.code, button.dataset.size, state, source);
 
     const cancel = () => {
       if (!press) return;
@@ -119,7 +121,7 @@ export function createGrid(board, onChange) {
       if (!button) return;
       if (press?.fired && press.button === button) { press = null; return; } // the long-press already acted
       press = null;
-      change(button, getState(button.dataset.code, button.dataset.size) === 'in' ? 'out' : 'in');
+      change(button, getState(button.dataset.code, button.dataset.size) === 'in' ? 'out' : 'in', 'tap');
     });
 
     // No browser menu on long-press / right-click; right-click acts as long-press on a computer.

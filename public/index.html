@@ -49,7 +49,24 @@
       <li><span class="key key-na" aria-hidden="true"></span>Not made</li>
     </ul>
     <p class="hint">Tap: in stock ↔ X · Hold: last pair /</p>
+    <div class="tools">
+      <button type="button" id="undo" class="tool" disabled>Undo</button>
+      <button type="button" id="only-x" class="tool" aria-pressed="false">Only styles with an X</button>
+      <button type="button" id="delivery" class="tool tool-primary">Delivery</button>
+    </div>
   </footer>
+
+  <p id="toast" class="toast" role="status" hidden></p>
+
+  <dialog id="delivery-dialog" class="delivery" aria-labelledby="delivery-title">
+    <div class="delivery-head">
+      <button type="button" id="delivery-back" class="bar-button" hidden>← All styles</button>
+      <h2 id="delivery-title">Delivery</h2>
+      <button type="button" id="delivery-done" class="bar-button done">Done</button>
+    </div>
+    <p id="delivery-help" class="delivery-help"></p>
+    <div id="delivery-body" class="delivery-body"></div>
+  </dialog>
 
   <!-- Lock screen: the PIN is checked on the server. -->
   <div id="lock" class="lock" hidden>

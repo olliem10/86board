@@ -55,6 +55,16 @@ and open `http://<this laptop's address>:8686`. Not on the work iPads until appr
 - **Long-press** a cell: mark last pair (/). Tap again to clear it.
 - Hatched cells are sizes the style isn't made in and can't be changed.
 
+## Tools (bottom bar)
+
+- **Undo** puts back the last change made on this device, one at a time. It won't undo a cell that
+  someone has changed since, for example from another iPad.
+- **Only styles with an X** hides every row without an X, for the replenishment review. Tap again to show all.
+- **Delivery**: pick a style that came in, then tap each size that arrived. Its X (or /) clears
+  straight away, and tapping it again puts it back. **Done** closes it.
+
+The log records how each change was made: tap, long-press, delivery or undo.
+
 ## Search
 
 - **Shoe** box: part of a code, any case: `992` shows every 992, `992tb` shows one. A model group works too (`990v4`).

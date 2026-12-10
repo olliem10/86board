@@ -189,7 +189,8 @@ export function createSync(handlers) {
     start() { stopped = false; connect(); report(); },
     /** Show the board straight away from this iPad's copy, before the server answers. */
     initialView: () => withPending(snap),
-    setCell: (code, size, state, by) => submit({ type: 'cell', code, size, to: state, by }),
+    // source: 'tap' | 'hold' | 'delivery' | 'undo', kept in the log
+    setCell: (code, size, state, by, source) => submit({ type: 'cell', code, size, to: state, by, source }),
     markChecked: (by) => submit({ type: 'checked', by }),
     reconnect() { backoff = 1000; connect(); flush(); },
   };

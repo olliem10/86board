@@ -5,6 +5,7 @@ import { createGrid } from './grid.js';
 import { initSearch } from './search.js';
 import { createSync, cachedSnapshot, store } from './sync.js';
 import { showLock, askInitials, getInitials } from './lock.js';
+import { initDelivery } from './delivery.js';
 
 const STYLES_KEY = '86board.styles';
 
@@ -12,6 +13,7 @@ const board = { styles: [], sizes: [], status: {}, lastChecked: null, demo: true
 let grid = null;
 let search = null;
 let sync = null;
+let delivery = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -53,16 +55,74 @@ function showWarning() {
 
 // ---------- Changes ----------
 
-async function initialsOrAsk() {
-  return getInitials() || (await askInitials('Your initials', 'Save'));
+// ---------- Undo (this iPad's own changes only) ----------
+
+const undoStack = []; // { code, size, from, to }
+const UNDO_LIMIT = 50;
+const LABELS = { in: 'in stock', out: 'X', last: '/' };
+
+function showUndo() {
+  const last = undoStack.at(-1);
+  const btn = $('undo');
+  btn.disabled = !last;
+  btn.textContent = last ? `Undo ${last.code} ${last.size}` : 'Undo';
+  btn.setAttribute('aria-label', last
+    ? `Undo: put ${last.code} UK ${last.size} back to ${LABELS[last.from]}`
+    : 'Undo: nothing to undo');
 }
 
-async function onCellChange(code, size, state) {
-  const by = await initialsOrAsk();
+function undo() {
+  const last = undoStack.pop();
+  if (!last) return;
+  // Only undo if nobody has changed that cell since (e.g. from another iPad).
+  if (grid.getState(last.code, last.size) !== last.to) {
+    toast(`Not undone: ${last.code} UK ${last.size} has been changed since.`);
+  } else {
+    onCellChange(last.code, last.size, last.from, 'undo');
+    toast(`Undone: ${last.code} UK ${last.size} is back to ${LABELS[last.from]}.`);
+  }
+  showUndo();
+}
+
+// ---------- Toast ----------
+
+let toastTimer = null;
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+}
+
+// ---------- Changes ----------
+
+// Runs straight away (no waiting) when initials are already set, so the
+// change shows on screen at once.
+async function onCellChange(code, size, state, source = 'tap') {
+  const by = getInitials() || (await askInitials('Your initials', 'Save'));
   if (!by) return;
+  const from = grid.getState(code, size);
+  if (from === state || from === 'na') return;
+  if (source !== 'undo') {
+    undoStack.push({ code, size, from, to: state });
+    if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+    showUndo();
+  }
   applyCell({ code, size, state }); // show it straight away
-  sync.setCell(code, size, state, by);
+  sync.setCell(code, size, state, by, source);
   showWho();
+}
+
+// ---------- "Only styles with an X" ----------
+
+let onlyX = false;
+const hasX = (style) => style.sizes.some((s) => grid.getState(style.code, s) === 'out');
+
+function setOnlyX(on) {
+  onlyX = on;
+  $('only-x').setAttribute('aria-pressed', String(on));
+  search.refresh();
 }
 
 function applyCell({ code, size, state }) {
@@ -76,6 +136,7 @@ function applyCell({ code, size, state }) {
   }
   grid.paintCell(code, size);
   search?.refresh();
+  delivery?.refresh();
 }
 
 function applyView(view) {
@@ -84,6 +145,7 @@ function applyView(view) {
   board.demo = view.demo;
   grid.paintAll();
   search?.refresh();
+  delivery?.refresh();
   showLastChecked();
   showWarning();
 }
@@ -164,7 +226,17 @@ async function start() {
 
   grid = createGrid(board, onCellChange);
   grid.render();
-  search = initSearch({ board, getState: grid.getState, markGroupStarts: grid.markGroupStarts });
+  search = initSearch({
+    board,
+    getState: grid.getState,
+    markGroupStarts: grid.markGroupStarts,
+    getRowFilter: () => (onlyX ? hasX : null),
+  });
+  delivery = initDelivery({
+    board,
+    getState: grid.getState,
+    change: (code, size, state) => onCellChange(code, size, state, 'delivery'),
+  });
   showLastChecked();
   showWarning();
   sync.start();
@@ -178,6 +250,11 @@ async function start() {
     showLastChecked();
     showWho();
   });
+  $('undo').addEventListener('click', undo);
+  $('only-x').addEventListener('click', () => setOnlyX(!onlyX));
+  $('delivery').addEventListener('click', () => delivery.open());
+  showUndo();
+
   $('who').addEventListener('click', async () => {
     await askInitials('Your initials', 'Save');
     showWho();
