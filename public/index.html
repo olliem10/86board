@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <title>86 Board</title>
+  <!-- Add to Home Screen: opens full screen like an app -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#111111">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="86 Board">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="stylesheet" href="colours.css">
   <link rel="stylesheet" href="app.css">
   <script type="module" src="app.js"></script>
@@ -52,9 +61,20 @@
     <div class="tools">
       <button type="button" id="undo" class="tool" disabled>Undo</button>
       <button type="button" id="only-x" class="tool" aria-pressed="false">Only styles with an X</button>
+      <button type="button" id="history" class="tool">History</button>
       <button type="button" id="delivery" class="tool tool-primary">Delivery</button>
     </div>
   </footer>
+
+  <dialog id="history-dialog" class="delivery" aria-labelledby="history-title">
+    <div class="delivery-head">
+      <h2 id="history-title">History</h2>
+      <a href="/api/log.csv" class="bar-button link-button" download>Download CSV</a>
+      <button type="button" id="history-close" class="bar-button done">Close</button>
+    </div>
+    <p id="history-summary" class="delivery-help"></p>
+    <div id="history-body" class="delivery-body"></div>
+  </dialog>
 
   <p id="toast" class="toast" role="status" hidden></p>
 

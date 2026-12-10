@@ -409,6 +409,13 @@ async function handleApi(req, res, pathname) {
     return json(res, 200, { results });
   }
 
+  if (pathname === '/api/log' && req.method === 'GET') {
+    // Newest first, for the History screen.
+    const limit = Math.min(Number(new URL(req.url, 'http://localhost').searchParams.get('limit')) || 200, 1000);
+    const log = await readLog();
+    return json(res, 200, { entries: log.slice(-limit).reverse(), total: log.length });
+  }
+
   if (pathname === '/api/log.csv' && req.method === 'GET') {
     res.writeHead(200, {
       'Content-Type': 'text/csv; charset=utf-8',

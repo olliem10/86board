@@ -6,10 +6,11 @@ import { initSearch } from './search.js';
 import { createSync, cachedSnapshot, store } from './sync.js';
 import { showLock, askInitials, getInitials } from './lock.js';
 import { initDelivery } from './delivery.js';
+import { initHistory } from './history.js';
 
 const STYLES_KEY = '86board.styles';
 
-const board = { styles: [], sizes: [], status: {}, lastChecked: null, demo: true };
+const board = { styles: [], sizes: [], status: {}, lastChecked: null, demo: true, staleAfterHours: 4 };
 let grid = null;
 let search = null;
 let sync = null;
@@ -26,10 +27,22 @@ function formatWhen(iso) {
   return sameDay ? time : `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${time}`;
 }
 
+// The "Last checked" bar turns amber once the board hasn't been checked for
+// staleAfterHours (set in styles.json).
 function showLastChecked() {
   const lc = board.lastChecked;
-  $('last-checked').textContent = lc ? `Last checked: ${formatWhen(lc.at)} by ${lc.by}` : 'Last checked: not yet';
+  const el = $('last-checked');
+  const hours = lc ? (Date.now() - new Date(lc.at)) / 3_600_000 : Infinity;
+  const stale = hours >= board.staleAfterHours;
+  el.classList.toggle('stale', stale);
+  if (!lc) {
+    el.textContent = 'Last checked: not yet';
+  } else {
+    const ago = stale ? ` · over ${Math.floor(hours)} hour${Math.floor(hours) === 1 ? '' : 's'} ago` : '';
+    el.textContent = `Last checked: ${formatWhen(lc.at)} by ${lc.by}${ago}`;
+  }
 }
+setInterval(() => { if (grid) showLastChecked(); }, 60_000);
 
 function showSync({ live, pending }) {
   const s = $('sync');
@@ -210,6 +223,7 @@ async function start() {
   }
   board.sizes = styles.data.sizes;
   board.styles = styles.data.styles;
+  if (Number(styles.data.staleAfterHours) > 0) board.staleAfterHours = Number(styles.data.staleAfterHours);
 
   // 3. Draw the board from this iPad's copy, then go live.
   sync = createSync({
@@ -253,12 +267,19 @@ async function start() {
   $('undo').addEventListener('click', undo);
   $('only-x').addEventListener('click', () => setOnlyX(!onlyX));
   $('delivery').addEventListener('click', () => delivery.open());
+  const history = initHistory();
+  $('history').addEventListener('click', () => history.open());
   showUndo();
 
   $('who').addEventListener('click', async () => {
     await askInitials('Your initials', 'Save');
     showWho();
   });
+}
+
+// Lets the page open with no Wi-Fi (needs HTTPS, or localhost while testing).
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch((err) => console.warn('Offline support unavailable:', err.message));
 }
 
 start();

@@ -1,5 +1,6 @@
 {
  "_note": "Size ranges: M... styles are not made in UK 3-5.5; all other styles are unisex and made from UK 3 (confirmed by the store, 2026-12-10). The TOP of every range is still a placeholder (set to 14), so each style stays flagged unconfirmed until it is checked against the shelf labels. Model groups are worked out from the codes and need confirming.",
+ "staleAfterHours": 4,
  "sizes": ["3","3.5","4","4.5","5","5.5","6","6.5","7","7.5","8","8.5","9","9.5","10","10.5","11","11.5","12","13","14"],
  "styles": [
   { "code": "990OV4", "group": "990v4", "unconfirmed": true, "sizes": ["3","3.5","4","4.5","5","5.5","6","6.5","7","7.5","8","8.5","9","9.5","10","10.5","11","11.5","12","13","14"] },

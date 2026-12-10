@@ -63,7 +63,25 @@ and open `http://<this laptop's address>:8686`. Not on the work iPads until appr
 - **Delivery**: pick a style that came in, then tap each size that arrived. Its X (or /) clears
   straight away, and tapping it again puts it back. **Done** closes it.
 
+- **History** lists every change with its time, initials and how it was made, plus today's totals
+  (X marked, X cleared, times checked). **Download CSV** saves the whole log.
+
 The log records how each change was made: tap, long-press, delivery or undo.
+
+## Last checked
+
+The top bar shows when the board was last checked and by whom. If that was more than
+`staleAfterHours` ago (in `styles.json`, currently 4), or it has never been checked, the bar turns
+amber with a ⚠ sign.
+
+## Home screen app and offline
+
+- On the iPad in Safari: **Share → Add to Home Screen**. It opens full screen with the 86 icon.
+- Once opened online, the page also opens with no Wi-Fi and shows the last board it saw, if that
+  iPad was unlocked within the last 12 hours. Changes made offline sync when it reconnects.
+- Offline opening needs the page to be served over **HTTPS** (or `localhost` while testing).
+  Any real deployment must use HTTPS anyway.
+- The icon is a plain "86", not a New Balance logo. `node tools/make-icons.mjs` redraws it.
 
 ## Search
 
