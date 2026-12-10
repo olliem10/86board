@@ -4,6 +4,7 @@
 > - **Tap / long-press:** a tap toggles a cell between blank (in stock) and X (out), so clearing an X is one tap. A long-press sets "/" (last pair).
 > - **Development:** a small Node.js dev server runs on the owner's laptop with **made-up data only** until James, Lauren and New Balance IT approve a shared store (section 8).
 > - **Size ranges:** M… styles are not made in UK 3–5.5. Every other style is unisex and is made from UK 3. The top of each range is still a placeholder, so each style stays flagged `"unconfirmed": true` until it's checked against the shelf labels.
+> - **Removed by the owner:** the "Only styles with an X" filter, and the banners at the top of the board (unconfirmed size ranges, made-up data). Unconfirmed ranges are still tagged in Settings.
 > - **Order:** all the 990v4 styles sit together in one block, and so do all the 993s. Otherwise the order is as in section 3.
 
 **What this is:** everything decided so far about the 86 Board, turned into a build brief. Give this whole file to Claude Code.

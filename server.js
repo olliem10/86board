@@ -14,18 +14,12 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { readFileSync, existsSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
-import { readFile, writeFile, rename, appendFile } from 'node:fs/promises';
+import { readFile, writeFile, rename, appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, 'public');
-const DATA_DIR = path.join(ROOT, 'data');
-const EXPORT_DIR = path.join(ROOT, 'exports');
-const STYLES_FILE = path.join(ROOT, 'styles.json');
-const BOARD_FILE = path.join(DATA_DIR, 'board.json');
-const LOG_FILE = path.join(DATA_DIR, 'log.ndjson');
-const SECRET_FILE = path.join(DATA_DIR, 'secret');
 
 const SESSION_HOURS = 12;
 const COOKIE = 'nb86_session';
@@ -49,6 +43,15 @@ function loadEnvFile() {
   }
 }
 loadEnvFile();
+
+// Where the board lives. The defaults are right for normal use; tests point
+// these somewhere else so they can never touch the real board or style list.
+const DATA_DIR = path.resolve(ROOT, process.env.DATA_DIR || 'data');
+const EXPORT_DIR = path.resolve(ROOT, process.env.EXPORT_DIR || 'exports');
+const STYLES_FILE = path.resolve(ROOT, process.env.STYLES_FILE || 'styles.json');
+const BOARD_FILE = path.join(DATA_DIR, 'board.json');
+const LOG_FILE = path.join(DATA_DIR, 'log.ndjson');
+const SECRET_FILE = path.join(DATA_DIR, 'secret');
 
 const PIN = process.env.EDIT_PIN || '';
 if (!/^\d{6}$/.test(PIN)) {
@@ -266,11 +269,28 @@ if (existsSync(LOG_FILE)) {
   }
 }
 
+// The data folder is re-created if it goes missing while the server runs, so a
+// deleted folder can never make changes fail.
+const ensureDataDir = () => mkdir(DATA_DIR, { recursive: true });
+
+async function appendLog(lines) {
+  await ensureDataDir();
+  await appendFile(LOG_FILE, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+}
+
 let saving = Promise.resolve();
-let settingsLock = Promise.resolve();
+
+// Runs board and settings writes one after another, never interleaved.
+let writeQueue = Promise.resolve();
+function serial(fn) {
+  const run = writeQueue.then(fn);
+  writeQueue = run.catch(() => {});
+  return run;
+}
 function saveBoard() {
   // One write at a time; write to a temp file then rename, so a crash can't leave half a file.
   saving = saving.then(async () => {
+    await ensureDataDir();
     const tmp = `${BOARD_FILE}.tmp`;
     await writeFile(tmp, JSON.stringify(board));
     await rename(tmp, BOARD_FILE);
@@ -398,6 +418,7 @@ async function exportYesterday() {
   const file = path.join(EXPORT_DIR, `86board-log-${day}.csv`);
   if (existsSync(file)) return;
   const entries = (await readLog()).filter((e) => localDate(new Date(e.receivedAt)) === day);
+  await mkdir(EXPORT_DIR, { recursive: true });
   await writeFile(file, toCsv(entries));
   console.log(`Daily backup written: exports/86board-log-${day}.csv (${entries.length} entries)`);
 }
@@ -519,12 +540,27 @@ async function handleApi(req, res, pathname) {
   if (pathname === '/api/changes' && req.method === 'POST') {
     const body = await readJson(req);
     const changes = Array.isArray(body.changes) ? body.changes.slice(0, MAX_BATCH) : [];
-    const receivedAt = new Date().toISOString();
-    const logLines = [];
-    const results = changes.map((c) => applyChange(c, receivedAt, logLines));
+    // One write at a time. A change only counts once it is in the log: if the
+    // log can't be written, everything is put back as it was and the iPad gets
+    // an error, so it keeps the change and sends it again (never "duplicate").
+    const { results, logLines } = await serial(async () => {
+      const before = structuredClone({ status: board.status, meta: board.meta, lastChecked: board.lastChecked });
+      const receivedAt = new Date().toISOString();
+      const lines = [];
+      const out = changes.map((c) => applyChange(c, receivedAt, lines));
+      if (lines.length) {
+        try {
+          await appendLog(lines);
+        } catch (err) {
+          Object.assign(board, before);
+          for (const l of lines) seenIds.delete(l.id);
+          throw err;
+        }
+        await saveBoard();
+      }
+      return { results: out, logLines: lines };
+    });
     if (logLines.length) {
-      await appendFile(LOG_FILE, logLines.map((l) => JSON.stringify(l)).join('\n') + '\n');
-      await saveBoard();
       for (const l of logLines) {
         if (!l.applied) continue;
         if (l.type === 'checked') broadcast('checked', board.lastChecked);
@@ -541,19 +577,28 @@ async function handleApi(req, res, pathname) {
     if (!INITIALS.test(by)) return json(res, 400, { error: 'Initials needed (1 to 4 letters).' });
     if (seenIds.has(c.id)) return json(res, 200, { ok: true, duplicate: true, snapshot: snapshot() });
 
-    // One settings change at a time, so two iPads can't overwrite each other's edit of styles.json.
-    const result = await (settingsLock = settingsLock.then(async () => {
-      const data = readStyles();
+    // One write at a time, so two iPads can't overwrite each other's edit of styles.json.
+    // If the log can't be written, styles.json and the board are put back as they were.
+    const result = await serial(async () => {
+      const original = readStyles();
+      const before = structuredClone({ status: board.status, meta: board.meta, lastChecked: board.lastChecked });
+      const data = structuredClone(original);
       const r = applySetting(c, data);
       if (r.error) return r;
       await writeStyles(data);
       const now = new Date().toISOString();
       const entry = { id: c.id, type: 'style', action: c.action, at: now, receivedAt: now, code: r.code, details: r.details, by, applied: true };
+      try {
+        await appendLog([entry]);
+      } catch (err) {
+        await writeStyles(original);
+        Object.assign(board, before);
+        throw err;
+      }
       seenIds.add(c.id);
-      await appendFile(LOG_FILE, JSON.stringify(entry) + '\n');
       await saveBoard();
       return r;
-    }).catch((err) => { console.error('Settings change failed:', err); return { status: 500, error: 'Could not save.' }; }));
+    }).catch((err) => { console.error('Settings change failed:', err); return { status: 500, error: 'Could not save. Try again.' }; });
 
     if (result.error) return json(res, result.status || 400, { error: result.error });
     const snap = snapshot();

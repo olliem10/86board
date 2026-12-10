@@ -60,19 +60,6 @@ function showWho() {
   $('who').setAttribute('aria-label', `Your initials: ${getInitials() || 'not set'}. Tap to change.`);
 }
 
-// Yellow banner while any size range is unconfirmed; it goes once every
-// style is ticked "Size range confirmed from shelf label" in Settings.
-// The grey note stays while the board started from made-up demo data.
-function showWarning() {
-  const todo = board.styles.filter((s) => s.unconfirmed !== false).length;
-  $('placeholder-warning').hidden = !todo;
-  $('placeholder-warning').textContent =
-    `Size ranges not yet confirmed from shelf labels for ${todo} of ${board.styles.length} styles. Confirm each one in Settings.`;
-  $('demo-note').hidden = !board.demo;
-}
-
-// ---------- Changes ----------
-
 // ---------- Undo (this iPad's own changes only) ----------
 
 const undoStack = []; // { code, size, from, to }
@@ -132,17 +119,6 @@ async function onCellChange(code, size, state, source = 'tap') {
   showWho();
 }
 
-// ---------- "Only styles with an X" ----------
-
-let onlyX = false;
-const hasX = (style) => style.sizes.some((s) => grid.getState(style.code, s) === 'out');
-
-function setOnlyX(on) {
-  onlyX = on;
-  $('only-x').setAttribute('aria-pressed', String(on));
-  search.refresh();
-}
-
 function applyCell({ code, size, state }) {
   if (state === 'in') {
     if (board.status[code]) {
@@ -181,7 +157,6 @@ function applyView(view) {
   delivery?.refresh();
   settings?.refresh();
   showLastChecked();
-  showWarning();
 }
 
 // ---------- Start ----------
@@ -263,7 +238,6 @@ async function start() {
     board,
     getState: grid.getState,
     markGroupStarts: grid.markGroupStarts,
-    getRowFilter: () => (onlyX ? hasX : null),
   });
   delivery = initDelivery({
     board,
@@ -271,7 +245,6 @@ async function start() {
     change: (code, size, state) => onCellChange(code, size, state, 'delivery'),
   });
   showLastChecked();
-  showWarning();
   sync.start();
 
   // 4. Top bar buttons.
@@ -284,7 +257,6 @@ async function start() {
     showWho();
   });
   $('undo').addEventListener('click', undo);
-  $('only-x').addEventListener('click', () => setOnlyX(!onlyX));
   $('delivery').addEventListener('click', () => delivery.open());
   const history = initHistory();
   $('history').addEventListener('click', () => history.open());

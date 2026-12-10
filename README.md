@@ -59,7 +59,6 @@ and open `http://<this laptop's address>:8686`. Not on the work iPads until appr
 
 - **Undo** puts back the last change made on this device, one at a time. It won't undo a cell that
   someone has changed since, for example from another iPad.
-- **Only styles with an X** hides every row without an X, for the replenishment review. Tap again to show all.
 - **Delivery**: pick a style that came in, then tap each size that arrived. Its X (or /) clears
   straight away, and tapping it again puts it back. **Done** closes it.
 
@@ -75,7 +74,7 @@ The log records how each change was made: tap, long-press, delivery, undo or set
 - **Add a style:** type the code (saved in capitals; duplicates refused) and pick or type its model
   group. It goes at the end of that group with every size on, then opens so you can set its range.
 - **Edit a style:** change the model group, tap sizes on or off (off = hatched "not made"), and tick
-  **Size range confirmed from shelf label**. The yellow banner goes once every style is confirmed.
+  **Size range confirmed from shelf label**. Styles not yet ticked show "Range not confirmed" in Settings.
   Turning off a size that has an X or / asks first, and removes that mark.
 - **Remove a style:** asks "Are you sure?" and lists any X or / it has. Its history stays in the log.
 - **Reorder:** the ↑ and ↓ buttons move a style one row up or down the grid.
