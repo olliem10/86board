@@ -32,3 +32,11 @@ Then open http://localhost:8686.
 - **Tap** a cell: toggle between in stock (blank) and out (X).
 - **Long-press** a cell: mark last pair (/). Tap again to clear it.
 - Hatched cells are sizes the style isn't made in and can't be changed.
+
+## Search
+
+- **Shoe** box: part of a code, any case: `992` shows every 992, `992tb` shows one. A model group works too (`990v4`).
+- **UK size** box: `9`, `9.5` or `9½`. You can also type both in the shoe box: `992TB 9`.
+- One style plus a size gives the answer: **in stock**, **out** (with nearby sizes and other colours that are in), or **not made**.
+- Several styles plus a size lists which are out, last pair, in stock or not made. Tap one to see its answer.
+- **×** clears the search.

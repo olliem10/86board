@@ -1,6 +1,9 @@
-// 86 Board: grid (step 2).
+// 86 Board: grid (step 2) + search (step 3).
 // Board state is held in this page only for now. Step 4 moves it to the
 // shared server store so every iPad sees the same board.
+
+import { el } from './dom.js';
+import { initSearch } from './search.js';
 
 const LONG_PRESS_MS = 500;
 const MOVE_TOLERANCE_PX = 10;
@@ -22,7 +25,12 @@ const board = {
   status: structuredClone(DEMO_STATUS), // { code: { size: 'out' | 'last' } }
 };
 
+let search = null;
+
+// 'in' | 'out' | 'last' | 'na' (not made)
 function getState(code, size) {
+  const style = board.styles.find((s) => s.code === code);
+  if (!style || !style.sizes.includes(size)) return 'na';
   return board.status[code]?.[size] || 'in';
 }
 
@@ -36,20 +44,10 @@ function setState(code, size, state) {
     (board.status[code] ||= {})[size] = state;
   }
   paintCell(code, size);
+  search?.refresh();
 }
 
 // ---------- Rendering ----------
-
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') node.className = v;
-    else if (k === 'dataset') Object.assign(node.dataset, v);
-    else node.setAttribute(k, v);
-  }
-  node.append(...children);
-  return node;
-}
 
 function cellSelector(code, size) {
   return `.cell[data-code="${CSS.escape(code)}"][data-size="${CSS.escape(size)}"]`;
@@ -62,17 +60,26 @@ function paintCell(code, size, button = document.querySelector(cellSelector(code
   button.setAttribute('aria-label', `${code} UK ${size}: ${LABELS[state]}`);
 }
 
+// Heavier line wherever the model group changes, counting only rows on show.
+function markGroupStarts() {
+  let prevGroup = null;
+  for (const row of document.querySelectorAll('.board tbody tr')) {
+    if (row.hidden) continue;
+    row.classList.toggle('group-start', prevGroup !== null && row.dataset.group !== prevGroup);
+    prevGroup = row.dataset.group;
+  }
+}
+
 function renderBoard() {
   const headRow = el('tr', {},
     el('th', { class: 'corner', scope: 'col' }, 'Style'),
-    ...board.sizes.map((s) => el('th', { scope: 'col' }, el('small', {}, 'UK'), s)),
+    ...board.sizes.map((s) => el('th', { scope: 'col', dataset: { size: s } }, el('small', {}, 'UK'), s)),
   );
 
   const body = el('tbody');
-  let prevGroup = null;
   for (const style of board.styles) {
     const made = new Set(style.sizes);
-    const row = el('tr', { class: style.group !== prevGroup ? 'group-start' : '' },
+    const row = el('tr', { dataset: { code: style.code, group: style.group } },
       el('th', { scope: 'row' },
         el('span', { class: 'code' }, style.code),
         el('span', { class: 'group' }, style.group),
@@ -81,24 +88,23 @@ function renderBoard() {
     for (const size of board.sizes) {
       if (!made.has(size)) {
         // Rule 1: a size the style isn't made in is hatched, never blank, and can't be tapped.
-        row.append(el('td', { class: 'na', title: 'Not made in this size' },
+        row.append(el('td', { class: 'na', title: 'Not made in this size', dataset: { size } },
           el('span', { class: 'visually-hidden' }, 'not made')));
         continue;
       }
       const button = el('button', { type: 'button', class: 'cell', dataset: { code: style.code, size } });
       paintCell(style.code, size, button);
-      row.append(el('td', {}, button));
+      row.append(el('td', { dataset: { size } }, button));
     }
     body.append(row);
-    prevGroup = style.group;
   }
 
   const table = el('table', { class: 'board', 'aria-label': '86 Board stock grid' },
     el('thead', {}, headRow),
     body,
   );
-  const wrap = document.getElementById('board-wrap');
-  wrap.replaceChildren(table);
+  document.getElementById('board-wrap').replaceChildren(table);
+  markGroupStarts();
   wireCells(table);
 }
 
@@ -174,6 +180,7 @@ async function start() {
     // Made-up data is always in use at this stage; also flag unconfirmed size ranges.
     document.getElementById('placeholder-warning').hidden = false;
     renderBoard();
+    search = initSearch({ board, getState, markGroupStarts });
   } catch (err) {
     document.getElementById('board-wrap').replaceChildren(
       el('p', { class: 'error' }, `Couldn't load the style list. ${err.message}`));

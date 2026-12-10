@@ -25,6 +25,22 @@
     Test version: made-up stock data, and size ranges are placeholders (not yet confirmed from shelf labels).
   </p>
 
+  <form class="search" id="search" role="search" autocomplete="off">
+    <label class="search-field search-shoe">
+      <span class="search-label">Shoe</span>
+      <input id="q-shoe" type="text" placeholder="e.g. 992 or 992TB 9" autocapitalize="characters"
+             autocorrect="off" spellcheck="false" enterkeyhint="search">
+    </label>
+    <label class="search-field search-size">
+      <span class="search-label">UK size</span>
+      <input id="q-size" type="text" inputmode="decimal" placeholder="e.g. 9" autocorrect="off"
+             spellcheck="false" enterkeyhint="search">
+    </label>
+    <button type="button" id="q-clear" class="search-clear" aria-label="Clear search" hidden>×</button>
+  </form>
+
+  <section id="answer" class="answer" aria-live="polite" hidden></section>
+
   <main class="board-wrap" id="board-wrap">
     <p class="loading" id="loading">Loading…</p>
   </main>
