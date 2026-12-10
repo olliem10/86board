@@ -7,6 +7,7 @@ import { createSync, cachedSnapshot, store } from './sync.js';
 import { showLock, askInitials, getInitials } from './lock.js';
 import { initDelivery } from './delivery.js';
 import { initHistory } from './history.js';
+import { initSettings } from './settings.js';
 
 const STYLES_KEY = '86board.styles';
 
@@ -15,6 +16,7 @@ let grid = null;
 let search = null;
 let sync = null;
 let delivery = null;
+let settings = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -50,6 +52,7 @@ function showSync({ live, pending }) {
   if (live && !pending) { s.dataset.state = 'live'; s.textContent = 'Live'; }
   else if (live) { s.dataset.state = 'syncing'; s.textContent = `Syncing${waiting}`; }
   else { s.dataset.state = 'offline'; s.textContent = `Offline: changes will sync${waiting}`; }
+  if (s.dataset.was !== String(live)) { s.dataset.was = String(live); settings?.refresh(); }
 }
 
 function showWho() {
@@ -57,13 +60,15 @@ function showWho() {
   $('who').setAttribute('aria-label', `Your initials: ${getInitials() || 'not set'}. Tap to change.`);
 }
 
+// Yellow banner while any size range is unconfirmed; it goes once every
+// style is ticked "Size range confirmed from shelf label" in Settings.
+// The grey note stays while the board started from made-up demo data.
 function showWarning() {
-  const unconfirmed = board.styles.some((s) => s.unconfirmed);
-  const parts = [];
-  if (board.demo) parts.push('made-up stock data');
-  if (unconfirmed) parts.push('size ranges are placeholders (not yet confirmed from shelf labels)');
-  $('placeholder-warning').hidden = !parts.length;
-  $('placeholder-warning').textContent = `Test version: ${parts.join(', and ')}.`;
+  const todo = board.styles.filter((s) => s.unconfirmed !== false).length;
+  $('placeholder-warning').hidden = !todo;
+  $('placeholder-warning').textContent =
+    `Size ranges not yet confirmed from shelf labels for ${todo} of ${board.styles.length} styles. Confirm each one in Settings.`;
+  $('demo-note').hidden = !board.demo;
 }
 
 // ---------- Changes ----------
@@ -150,15 +155,31 @@ function applyCell({ code, size, state }) {
   grid.paintCell(code, size);
   search?.refresh();
   delivery?.refresh();
+  settings?.refresh();
+}
+
+// Style list (from styles.json, or a live update after a Settings change).
+let stylesJson = '';
+function setStyles(data) {
+  board.sizes = data.sizes;
+  board.styles = data.styles;
+  if (Number(data.staleAfterHours) > 0) board.staleAfterHours = Number(data.staleAfterHours);
+  store.set(STYLES_KEY, data);
+  const changed = JSON.stringify(data) !== stylesJson;
+  stylesJson = JSON.stringify(data);
+  return changed;
 }
 
 function applyView(view) {
   board.status = view.status;
   board.lastChecked = view.lastChecked;
   board.demo = view.demo;
-  grid.paintAll();
+  // A Settings change on any iPad: redraw the grid with the new style list.
+  if (view.styles && setStyles(view.styles)) grid.render();
+  else grid.paintAll();
   search?.refresh();
   delivery?.refresh();
+  settings?.refresh();
   showLastChecked();
   showWarning();
 }
@@ -221,9 +242,7 @@ async function start() {
     $('board-wrap').replaceChildren(el('p', { class: 'error' }, `Couldn't load the style list. ${err.message}`));
     return;
   }
-  board.sizes = styles.data.sizes;
-  board.styles = styles.data.styles;
-  if (Number(styles.data.staleAfterHours) > 0) board.staleAfterHours = Number(styles.data.staleAfterHours);
+  setStyles(styles.data);
 
   // 3. Draw the board from this iPad's copy, then go live.
   sync = createSync({
@@ -269,6 +288,16 @@ async function start() {
   $('delivery').addEventListener('click', () => delivery.open());
   const history = initHistory();
   $('history').addEventListener('click', () => history.open());
+  settings = initSettings({
+    board,
+    getState: grid.getState,
+    isLive: () => sync.isLive(),
+    getBy: async () => getInitials() || (await askInitials('Your initials', 'Save')),
+    onSaved: (snapshot) => applyView(sync.adopt(snapshot)),
+    onLocked,
+    toast,
+  });
+  $('settings').addEventListener('click', () => settings.open());
   showUndo();
 
   $('who').addEventListener('click', async () => {

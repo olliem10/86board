@@ -123,6 +123,125 @@ function styleByCode(code) {
   return stylesCache.byCode.get(code);
 }
 
+const readStyles = () => JSON.parse(readFileSync(STYLES_FILE, 'utf8'));
+
+// Same layout as the hand-edited file: one style per line, easy to read in a diff.
+function formatStyles(d) {
+  const { styles, sizes, ...rest } = d;
+  const head = Object.entries(rest).map(([k, v]) => ` ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
+  const line = (s) => `  { "code": ${JSON.stringify(s.code)}, "group": ${JSON.stringify(s.group)}, `
+    + `"unconfirmed": ${s.unconfirmed !== false}, "sizes": ${JSON.stringify(s.sizes)} }`;
+  return ['{', ...head, ` "sizes": ${JSON.stringify(sizes)},`, ' "styles": [',
+    styles.map(line).join(',\n'), ' ]', '}', ''].join('\n');
+}
+
+async function writeStyles(d) {
+  const text = formatStyles(d);
+  JSON.parse(text); // never write a file that won't load
+  const tmp = `${STYLES_FILE}.tmp`;
+  await writeFile(tmp, text);
+  await rename(tmp, STYLES_FILE);
+  stylesCache.mtime = 0;
+}
+
+// ---------- Settings: add / edit / remove / reorder styles ----------
+// Settings changes need a live connection (they change the shape of the board),
+// are applied in the order they arrive, and are logged like board changes.
+
+const STYLE_CODE = /^[A-Z0-9]{2,12}$/;
+const STYLE_ACTIONS = { add: 'add style', edit: 'edit style', remove: 'remove style', move: 'reorder' };
+const cleanGroup = (g) => String(g || '').replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+
+function rangeText(sizes, all) {
+  if (!sizes.length) return 'no sizes';
+  const idx = sizes.map((s) => all.indexOf(s));
+  const joined = idx.every((v, i) => i === 0 || v === idx[i - 1] + 1);
+  return joined ? `UK ${sizes[0]}–${sizes.at(-1)}` : `UK ${sizes.join(', ')}`;
+}
+
+function clearMarks(code, sizes) {
+  const cleared = [];
+  for (const size of sizes) {
+    const state = board.status[code]?.[size];
+    if (state) cleared.push(`${state === 'out' ? 'X' : '/'} on UK ${size}`);
+    if (board.status[code]) delete board.status[code][size];
+    if (board.meta[code]) delete board.meta[code][size];
+  }
+  if (board.status[code] && !Object.keys(board.status[code]).length) delete board.status[code];
+  if (board.meta[code] && !Object.keys(board.meta[code]).length) delete board.meta[code];
+  return cleared;
+}
+
+// Returns { status, error } or { details } after changing `data` and the board.
+function applySetting(c, data) {
+  const code = String(c.code || '').toUpperCase().replace(/\s+/g, '');
+  const pos = data.styles.findIndex((s) => s.code === code);
+  const style = data.styles[pos];
+
+  if (c.action === 'add') {
+    if (!STYLE_CODE.test(code)) return { status: 400, error: 'Style codes are 2 to 12 letters and numbers.' };
+    if (style) return { status: 409, error: `${code} is already on the board.` };
+    const group = cleanGroup(c.group);
+    if (!group) return { status: 400, error: 'Pick or type a model group.' };
+    // New style goes at the end of its model group, or at the end of the board.
+    let at = data.styles.length;
+    for (let i = data.styles.length - 1; i >= 0; i--) if (data.styles[i].group === group) { at = i + 1; break; }
+    data.styles.splice(at, 0, { code, group, unconfirmed: true, sizes: [...data.sizes] });
+    clearMarks(code, data.sizes); // a style code added again starts clean
+    return { code, details: `added to ${group}, all sizes on, range not confirmed` };
+  }
+
+  if (!style) return { status: 404, error: `${code || 'That style'} isn't on the board.` };
+
+  if (c.action === 'edit') {
+    const notes = [];
+    if (c.group !== undefined) {
+      const group = cleanGroup(c.group);
+      if (!group) return { status: 400, error: 'The model group can’t be empty.' };
+      if (group !== style.group) { notes.push(`group ${style.group} → ${group}`); style.group = group; }
+    }
+    if (c.sizes !== undefined) {
+      if (!Array.isArray(c.sizes) || c.sizes.some((s) => !data.sizes.includes(s))) {
+        return { status: 400, error: 'Those sizes aren’t on the board.' };
+      }
+      const sizes = data.sizes.filter((s) => c.sizes.includes(s));
+      if (!sizes.length) return { status: 400, error: 'A style needs at least one size.' };
+      if (sizes.join() !== style.sizes.join()) {
+        notes.push(`sizes ${rangeText(style.sizes, data.sizes)} → ${rangeText(sizes, data.sizes)}`);
+        const cleared = clearMarks(code, style.sizes.filter((s) => !sizes.includes(s)));
+        if (cleared.length) notes.push(`removed ${cleared.join(', ')}`);
+        style.sizes = sizes;
+      }
+    }
+    if (c.confirmed !== undefined) {
+      const confirmed = c.confirmed === true;
+      if (confirmed !== (style.unconfirmed === false)) {
+        notes.push(confirmed ? 'size range confirmed from shelf label' : 'size range marked not confirmed');
+        style.unconfirmed = !confirmed;
+      }
+    }
+    if (!notes.length) return { status: 400, error: 'Nothing changed.' };
+    return { code, details: notes.join('; ') };
+  }
+
+  if (c.action === 'remove') {
+    data.styles.splice(pos, 1);
+    const cleared = clearMarks(code, data.sizes);
+    return { code, details: `removed from the board${cleared.length ? ` (had ${cleared.join(', ')})` : ''}` };
+  }
+
+  if (c.action === 'move') {
+    const to = Number(c.index);
+    if (!Number.isInteger(to) || to < 0 || to >= data.styles.length) return { status: 400, error: 'Bad position.' };
+    if (to === pos) return { status: 400, error: 'Nothing changed.' };
+    data.styles.splice(pos, 1);
+    data.styles.splice(to, 0, style);
+    return { code, details: `moved from row ${pos + 1} to row ${to + 1}` };
+  }
+
+  return { status: 400, error: 'Unknown settings change.' };
+}
+
 // ---------- The shared board ----------
 
 // MADE-UP demo data, used only when there is no data/board.json yet. Not real stock.
@@ -148,6 +267,7 @@ if (existsSync(LOG_FILE)) {
 }
 
 let saving = Promise.resolve();
+let settingsLock = Promise.resolve();
 function saveBoard() {
   // One write at a time; write to a temp file then rename, so a crash can't leave half a file.
   saving = saving.then(async () => {
@@ -240,7 +360,9 @@ setInterval(() => {
   }
 }, HEARTBEAT_MS).unref();
 
-const snapshot = () => ({ status: board.status, lastChecked: board.lastChecked, demo: !!board.demo });
+// Everything a device needs to show the board, including the style list, so a
+// device that was offline during a settings change catches up when it reconnects.
+const snapshot = () => ({ status: board.status, lastChecked: board.lastChecked, demo: !!board.demo, styles: readStyles() });
 
 // ---------- Log export (CSV) ----------
 
@@ -256,12 +378,15 @@ function csvCell(v) {
 }
 
 function toCsv(entries) {
-  const head = ['made at', 'received at', 'what', 'style', 'size', 'from', 'to', 'by', 'result'];
+  const head = ['made at', 'received at', 'what', 'style', 'size', 'from', 'to', 'by', 'result', 'details'];
+  const what = (e) => (e.type === 'checked' ? 'marked as checked'
+    : e.type === 'style' ? `settings: ${STYLE_ACTIONS[e.action] || e.action}`
+      : `cell change (${SOURCE_LABELS[e.source] || 'tap'})`);
   const rows = entries.map((e) => [
-    e.at, e.receivedAt,
-    e.type === 'checked' ? 'marked as checked' : `cell change (${SOURCE_LABELS[e.source] || 'tap'})`,
+    e.at, e.receivedAt, what(e),
     e.code, e.size, e.from, e.to, e.by,
     e.applied ? 'applied' : 'overridden by a newer change',
+    e.details,
   ]);
   return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n') + '\n';
 }
@@ -407,6 +532,33 @@ async function handleApi(req, res, pathname) {
       }
     }
     return json(res, 200, { results });
+  }
+
+  if (pathname === '/api/settings' && req.method === 'POST') {
+    const { change: c } = await readJson(req);
+    if (!c || typeof c !== 'object' || !ID.test(c.id || '')) return json(res, 400, { error: 'Bad request.' });
+    const by = String(c.by || '').toUpperCase();
+    if (!INITIALS.test(by)) return json(res, 400, { error: 'Initials needed (1 to 4 letters).' });
+    if (seenIds.has(c.id)) return json(res, 200, { ok: true, duplicate: true, snapshot: snapshot() });
+
+    // One settings change at a time, so two iPads can't overwrite each other's edit of styles.json.
+    const result = await (settingsLock = settingsLock.then(async () => {
+      const data = readStyles();
+      const r = applySetting(c, data);
+      if (r.error) return r;
+      await writeStyles(data);
+      const now = new Date().toISOString();
+      const entry = { id: c.id, type: 'style', action: c.action, at: now, receivedAt: now, code: r.code, details: r.details, by, applied: true };
+      seenIds.add(c.id);
+      await appendFile(LOG_FILE, JSON.stringify(entry) + '\n');
+      await saveBoard();
+      return r;
+    }).catch((err) => { console.error('Settings change failed:', err); return { status: 500, error: 'Could not save.' }; }));
+
+    if (result.error) return json(res, result.status || 400, { error: result.error });
+    const snap = snapshot();
+    broadcast('snapshot', snap); // every device redraws with the new style list
+    return json(res, 200, { ok: true, details: result.details, snapshot: snap });
   }
 
   if (pathname === '/api/log' && req.method === 'GET') {

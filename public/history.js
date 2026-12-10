@@ -50,16 +50,16 @@ export function initHistory() {
 
     const rows = entries.map((e) => {
       const overridden = !e.applied;
-      const change = e.type === 'checked'
-        ? 'Marked as checked'
-        : `${STATE[e.from] || e.from} → ${STATE[e.to] || e.to}`;
+      const change = e.type === 'checked' ? 'Marked as checked'
+        : e.type === 'style' ? `Settings: ${e.details}`
+          : `${STATE[e.from] || e.from} → ${STATE[e.to] || e.to}`;
       return el('tr', { class: overridden ? 'overridden' : '' },
         el('td', {}, when(e.at)),
         el('td', { class: 'h-code' }, e.code || ''),
         el('td', {}, e.size ? `UK ${e.size}` : ''),
         el('td', {}, change, overridden ? el('span', { class: 'h-flag' }, ' (overridden by a newer change)') : null),
         el('td', {}, e.by),
-        el('td', {}, e.type === 'cell' ? HOW[e.source] || 'tap' : ''));
+        el('td', {}, e.type === 'cell' ? HOW[e.source] || 'tap' : e.type === 'style' ? 'settings' : ''));
     });
 
     body.replaceChildren(el('table', { class: 'history-table' },

@@ -29,6 +29,7 @@
   </header>
 
   <p id="placeholder-warning" class="warning" hidden></p>
+  <p id="demo-note" class="demo-note" hidden>Test version: the board started from made-up stock data.</p>
 
   <form class="search" id="search" role="search" autocomplete="off">
     <label class="search-field search-shoe">
@@ -62,9 +63,32 @@
       <button type="button" id="undo" class="tool" disabled>Undo</button>
       <button type="button" id="only-x" class="tool" aria-pressed="false">Only styles with an X</button>
       <button type="button" id="history" class="tool">History</button>
+      <button type="button" id="settings" class="tool">Settings</button>
       <button type="button" id="delivery" class="tool tool-primary">Delivery</button>
     </div>
   </footer>
+
+  <dialog id="settings-dialog" class="delivery" aria-labelledby="settings-title">
+    <div class="delivery-head">
+      <button type="button" id="settings-back" class="bar-button" hidden>← All styles</button>
+      <h2 id="settings-title">Settings</h2>
+      <button type="button" id="settings-done" class="bar-button done">Done</button>
+    </div>
+    <p id="settings-help" class="delivery-help"></p>
+    <div id="settings-body" class="delivery-body"></div>
+    <datalist id="groups-list"></datalist>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title">Are you sure?</h2>
+      <p id="confirm-text" class="confirm-text"></p>
+      <div class="dialog-buttons">
+        <button type="submit" value="ok" id="confirm-ok" class="lock-submit danger">OK</button>
+        <button type="submit" value="cancel" class="bar-button secondary">Cancel</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="history-dialog" class="delivery" aria-labelledby="history-title">
     <div class="delivery-head">

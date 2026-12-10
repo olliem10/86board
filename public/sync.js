@@ -22,7 +22,7 @@ export const store = {
 };
 
 // crypto.randomUUID needs HTTPS or localhost; this works on plain http on the Wi-Fi too.
-function newId() {
+export function newId() {
   const b = crypto.getRandomValues(new Uint8Array(16));
   return [...b].map((x) => x.toString(16).padStart(2, '0')).join('').replace(/(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
 }
@@ -63,7 +63,7 @@ export function createSync(handlers) {
 
   // Server board + this iPad's changes that haven't reached the server yet.
   function withPending(s) {
-    const view = { status: structuredClone(s.status || {}), lastChecked: s.lastChecked, demo: s.demo };
+    const view = { status: structuredClone(s.status || {}), lastChecked: s.lastChecked, demo: s.demo, styles: s.styles };
     for (const c of queue) {
       if (c.type === 'cell') setCell(view.status, { code: c.code, size: c.size, state: c.to });
       else if (c.type === 'checked') view.lastChecked = { at: c.at, by: c.by };
@@ -193,5 +193,8 @@ export function createSync(handlers) {
     setCell: (code, size, state, by, source) => submit({ type: 'cell', code, size, to: state, by, source }),
     markChecked: (by) => submit({ type: 'checked', by }),
     reconnect() { backoff = 1000; connect(); flush(); },
+    /** Take a full snapshot from a settings save; returns it with this device's waiting changes on top. */
+    adopt(s) { snap = s; saveSnap(); return withPending(snap); },
+    isLive: () => live,
   };
 }

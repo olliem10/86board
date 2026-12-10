@@ -66,7 +66,22 @@ and open `http://<this laptop's address>:8686`. Not on the work iPads until appr
 - **History** lists every change with its time, initials and how it was made, plus today's totals
   (X marked, X cleared, times checked). **Download CSV** saves the whole log.
 
-The log records how each change was made: tap, long-press, delivery or undo.
+- **Settings** manages the style list without touching code (see below).
+
+The log records how each change was made: tap, long-press, delivery, undo or settings.
+
+## Settings
+
+- **Add a style:** type the code (saved in capitals; duplicates refused) and pick or type its model
+  group. It goes at the end of that group with every size on, then opens so you can set its range.
+- **Edit a style:** change the model group, tap sizes on or off (off = hatched "not made"), and tick
+  **Size range confirmed from shelf label**. The yellow banner goes once every style is confirmed.
+  Turning off a size that has an X or / asks first, and removes that mark.
+- **Remove a style:** asks "Are you sure?" and lists any X or / it has. Its history stays in the log.
+- **Reorder:** the ↑ and ↓ buttons move a style one row up or down the grid.
+- Changes save straight into `styles.json` on the server, appear on every iPad straight away, and
+  go in History with time and initials. They need a live connection: offline, Settings says so
+  and won't save. Same PIN session as the board.
 
 ## Last checked
 
