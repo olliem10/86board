@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>86 Board</title>
+  <!-- Add to Home Screen: opens full screen like an app -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#111111">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="86 Board">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="colours.css">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>86 Board</h1>
+    <p id="last-checked" class="last-checked">Last checked: …</p>
+    <button type="button" id="mark-checked" class="bar-button">Mark as checked</button>
+    <span class="topbar-spacer"></span>
+    <span id="sync" class="sync" data-state="connecting" role="status">Connecting…</span>
+    <button type="button" id="who" class="who" aria-label="Your initials">?</button>
+  </header>
+
+  <form class="search" id="search" role="search" autocomplete="off">
+    <label class="search-field search-shoe">
+      <span class="search-label">Shoe</span>
+      <input id="q-shoe" type="text" placeholder="e.g. 992 or 992TB 9" autocapitalize="characters"
+             autocorrect="off" spellcheck="false" enterkeyhint="search">
+    </label>
+    <label class="search-field search-size">
+      <span class="search-label">UK size</span>
+      <input id="q-size" type="text" inputmode="decimal" placeholder="e.g. 9" autocorrect="off"
+             spellcheck="false" enterkeyhint="search">
+    </label>
+    <button type="button" id="q-clear" class="search-clear" aria-label="Clear search" hidden>×</button>
+  </form>
+
+  <section id="answer" class="answer" aria-live="polite" hidden></section>
+
+  <main class="board-wrap" id="board-wrap">
+    <p class="loading" id="loading">Loading…</p>
+  </main>
+
+  <footer class="footbar">
+    <ul class="legend" aria-label="Key">
+      <li><span class="key key-in" aria-hidden="true"></span>In stock</li>
+      <li><span class="key key-out" aria-hidden="true">X</span>Out</li>
+      <li><span class="key key-last" aria-hidden="true">/</span>Last pair</li>
+      <li><span class="key key-na" aria-hidden="true"></span>Not made</li>
+    </ul>
+    <p class="hint">Tap: in stock ↔ X · Hold: last pair /</p>
+    <div class="tools">
+      <button type="button" id="undo" class="tool" disabled>Undo</button>
+      <button type="button" id="history" class="tool">History</button>
+      <button type="button" id="settings" class="tool">Settings</button>
+      <button type="button" id="delivery" class="tool tool-primary">Delivery</button>
+    </div>
+  </footer>
+
+  <dialog id="settings-dialog" class="delivery" aria-labelledby="settings-title">
+    <div class="delivery-head">
+      <button type="button" id="settings-back" class="bar-button" hidden>← All styles</button>
+      <h2 id="settings-title">Settings</h2>
+      <button type="button" id="settings-done" class="bar-button done">Done</button>
+    </div>
+    <p id="settings-help" class="delivery-help"></p>
+    <div id="settings-body" class="delivery-body"></div>
+    <datalist id="groups-list"></datalist>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title">Are you sure?</h2>
+      <p id="confirm-text" class="confirm-text"></p>
+      <div class="dialog-buttons">
+        <button type="submit" value="ok" id="confirm-ok" class="lock-submit danger">OK</button>
+        <button type="submit" value="cancel" class="bar-button secondary">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="history-dialog" class="delivery" aria-labelledby="history-title">
+    <div class="delivery-head">
+      <h2 id="history-title">History</h2>
+      <a href="/api/log.csv" class="bar-button link-button" download>Download CSV</a>
+      <button type="button" id="history-close" class="bar-button done">Close</button>
+    </div>
+    <p id="history-summary" class="delivery-help"></p>
+    <div id="history-body" class="delivery-body"></div>
+  </dialog>
+
+  <p id="toast" class="toast" role="status" hidden></p>
+
+  <dialog id="delivery-dialog" class="delivery" aria-labelledby="delivery-title">
+    <div class="delivery-head">
+      <button type="button" id="delivery-back" class="bar-button" hidden>← All styles</button>
+      <h2 id="delivery-title">Delivery</h2>
+      <button type="button" id="delivery-done" class="bar-button done">Done</button>
+    </div>
+    <p id="delivery-help" class="delivery-help"></p>
+    <div id="delivery-body" class="delivery-body"></div>
+  </dialog>
+
+  <!-- Lock screen: the PIN is checked on the server. -->
+  <div id="lock" class="lock" hidden>
+    <form id="lock-form" class="lock-card" autocomplete="off">
+      <h2>86 Board</h2>
+      <p>Staff only. Enter the store PIN.</p>
+      <label class="lock-field">
+        <span>Store PIN</span>
+        <input id="lock-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+               autocomplete="off" enterkeyhint="next">
+      </label>
+      <label class="lock-field">
+        <span>Your initials</span>
+        <input id="lock-initials" type="text" maxlength="4" autocapitalize="characters"
+               autocorrect="off" spellcheck="false" enterkeyhint="go">
+      </label>
+      <p id="lock-error" class="lock-error" role="alert"></p>
+      <button type="submit" id="lock-submit" class="lock-submit">Unlock</button>
+      <p class="lock-note">Stays unlocked on this iPad for 12 hours. Initials only, never full names.</p>
+    </form>
+  </div>
+
+  <dialog id="initials-dialog" class="dialog">
+    <form method="dialog">
+      <h2 id="initials-title">Your initials</h2>
+      <label class="lock-field">
+        <span>Initials</span>
+        <input id="initials-input" type="text" maxlength="4" autocapitalize="characters"
+               autocorrect="off" spellcheck="false" enterkeyhint="done">
+      </label>
+      <p id="initials-error" class="lock-error" role="alert"></p>
+      <div class="dialog-buttons">
+        <!-- OK comes first so pressing Return saves; the CSS shows Cancel on the left. -->
+        <button type="submit" value="ok" id="initials-ok" class="lock-submit">Save</button>
+        <button type="submit" value="cancel" class="bar-button secondary" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

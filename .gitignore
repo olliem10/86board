@@ -1,0 +1,13 @@
+# Private settings: holds EDIT_PIN. Never commit.
+.env
+.env.*
+!.env.example
+
+# Live board state and log written by the dev server (made-up data only)
+data/
+
+# Daily CSV exports of the log
+exports/
+
+node_modules/
+.DS_Store

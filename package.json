@@ -1,0 +1,12 @@
+{
+  "name": "86board",
+  "private": true,
+  "type": "module",
+  "description": "86 Board: live out-of-stock board for the store's Made in USA styles",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
