@@ -7,23 +7,19 @@
   <title>86 Board</title>
   <link rel="stylesheet" href="colours.css">
   <link rel="stylesheet" href="app.css">
-  <script type="module" src="grid.js"></script>
+  <script type="module" src="app.js"></script>
 </head>
 <body>
   <header class="topbar">
     <h1>86 Board</h1>
-    <ul class="legend" aria-label="Key">
-      <li><span class="key key-in" aria-hidden="true"></span>In stock</li>
-      <li><span class="key key-out" aria-hidden="true">X</span>Out</li>
-      <li><span class="key key-last" aria-hidden="true">/</span>Last pair</li>
-      <li><span class="key key-na" aria-hidden="true"></span>Not made</li>
-    </ul>
-    <p class="hint">Tap: in stock ↔ X · Hold: last pair /</p>
+    <p id="last-checked" class="last-checked">Last checked: …</p>
+    <button type="button" id="mark-checked" class="bar-button">Mark as checked</button>
+    <span class="topbar-spacer"></span>
+    <span id="sync" class="sync" data-state="connecting" role="status">Connecting…</span>
+    <button type="button" id="who" class="who" aria-label="Your initials">?</button>
   </header>
 
-  <p id="placeholder-warning" class="warning" hidden>
-    Test version: made-up stock data, and size ranges are placeholders (not yet confirmed from shelf labels).
-  </p>
+  <p id="placeholder-warning" class="warning" hidden></p>
 
   <form class="search" id="search" role="search" autocomplete="off">
     <label class="search-field search-shoe">
@@ -44,5 +40,53 @@
   <main class="board-wrap" id="board-wrap">
     <p class="loading" id="loading">Loading…</p>
   </main>
+
+  <footer class="footbar">
+    <ul class="legend" aria-label="Key">
+      <li><span class="key key-in" aria-hidden="true"></span>In stock</li>
+      <li><span class="key key-out" aria-hidden="true">X</span>Out</li>
+      <li><span class="key key-last" aria-hidden="true">/</span>Last pair</li>
+      <li><span class="key key-na" aria-hidden="true"></span>Not made</li>
+    </ul>
+    <p class="hint">Tap: in stock ↔ X · Hold: last pair /</p>
+  </footer>
+
+  <!-- Lock screen: the PIN is checked on the server. -->
+  <div id="lock" class="lock" hidden>
+    <form id="lock-form" class="lock-card" autocomplete="off">
+      <h2>86 Board</h2>
+      <p>Staff only. Enter the store PIN.</p>
+      <label class="lock-field">
+        <span>Store PIN</span>
+        <input id="lock-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+               autocomplete="off" enterkeyhint="next">
+      </label>
+      <label class="lock-field">
+        <span>Your initials</span>
+        <input id="lock-initials" type="text" maxlength="4" autocapitalize="characters"
+               autocorrect="off" spellcheck="false" enterkeyhint="go">
+      </label>
+      <p id="lock-error" class="lock-error" role="alert"></p>
+      <button type="submit" id="lock-submit" class="lock-submit">Unlock</button>
+      <p class="lock-note">Stays unlocked on this iPad for 12 hours. Initials only, never full names.</p>
+    </form>
+  </div>
+
+  <dialog id="initials-dialog" class="dialog">
+    <form method="dialog">
+      <h2 id="initials-title">Your initials</h2>
+      <label class="lock-field">
+        <span>Initials</span>
+        <input id="initials-input" type="text" maxlength="4" autocapitalize="characters"
+               autocorrect="off" spellcheck="false" enterkeyhint="done">
+      </label>
+      <p id="initials-error" class="lock-error" role="alert"></p>
+      <div class="dialog-buttons">
+        <!-- OK comes first so pressing Return saves; the CSS shows Cancel on the left. -->
+        <button type="submit" value="ok" id="initials-ok" class="lock-submit">Save</button>
+        <button type="submit" value="cancel" class="bar-button secondary" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

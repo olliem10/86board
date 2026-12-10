@@ -30,12 +30,56 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 24px;
-  padding: 10px 16px;
+  gap: 8px 16px;
+  padding: 8px 16px;
   background: var(--nb-black);
   color: var(--nb-white);
 }
 .topbar h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
+.topbar-spacer { flex: 1; }
+.last-checked { margin: 0; font-size: 17px; font-weight: 700; }
+.bar-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid var(--nb-white);
+  background: var(--nb-black);
+  color: var(--nb-white);
+  font: 700 16px var(--nb-font);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.bar-button.secondary { border-color: var(--nb-black); background: var(--nb-white); color: var(--nb-black); }
+.who {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--nb-white);
+  color: var(--nb-black);
+  font: 800 16px var(--nb-font);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* Sync indicator: a word as well as a colour */
+.sync { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.sync::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--nb-grey); }
+.sync[data-state="live"]::before { background: #3CCB6A; }
+.sync[data-state="syncing"]::before { background: #F2B705; }
+.sync[data-state="offline"] { color: #FFB4B4; }
+.sync[data-state="offline"]::before { background: var(--nb-red); box-shadow: 0 0 0 2px var(--nb-white); }
+
+/* ---------- Footer key ---------- */
+.footbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 24px;
+  padding: 6px 16px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--nb-grey-light);
+}
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -59,7 +103,59 @@ body {
 .key-out { background: var(--nb-red); color: var(--nb-white); border-color: var(--nb-red); }
 .key-last { background: var(--nb-white); color: var(--nb-black); }
 .key-na { background: repeating-linear-gradient(135deg, var(--nb-grey-light) 0 3px, #BDBDBD 3px 5px); }
-.hint { margin: 0 0 0 auto; font-size: 13px; color: #D0D0D0; }
+.hint { margin: 0 0 0 auto; font-size: 13px; color: var(--nb-grey); }
+
+/* ---------- Lock screen and initials dialog ---------- */
+body.locked > :not(.lock):not(dialog) { visibility: hidden; }
+.lock {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--nb-black);
+}
+.lock[hidden] { display: none; }
+.lock-card, .dialog form {
+  width: min(420px, 100%);
+  padding: 28px;
+  background: var(--nb-white);
+  color: var(--nb-black);
+}
+.lock-card h2, .dialog h2 { margin: 0 0 4px; font-size: 28px; font-weight: 900; }
+.lock-card > p { margin: 0 0 18px; font-size: 17px; }
+.lock-field { display: block; margin-bottom: 14px; }
+.lock-field span { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 700; }
+.lock-field input {
+  width: 100%;
+  height: 56px;
+  padding: 0 14px;
+  border: 2px solid var(--nb-black);
+  border-radius: 0;
+  font: 700 26px var(--nb-font);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+.lock-field input:focus { outline: 3px solid #1565C0; outline-offset: 1px; }
+.lock-error { min-height: 22px; margin: 0 0 10px; color: var(--nb-red); font-weight: 700; }
+.lock-submit {
+  width: 100%;
+  min-height: 56px;
+  border: 0;
+  background: var(--nb-black);
+  color: var(--nb-white);
+  font: 800 20px var(--nb-font);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.lock-submit:disabled { opacity: 0.6; }
+.lock-note { margin: 14px 0 0; font-size: 13px; color: var(--nb-grey); }
+
+.dialog { padding: 0; border: 0; }
+.dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+.dialog-buttons { display: flex; flex-direction: row-reverse; gap: 10px; }
+.dialog-buttons > * { flex: 1; min-height: 56px; }
 
 .warning {
   margin: 0;
@@ -292,6 +388,7 @@ td.na {
 
 @media (max-width: 820px) {
   .hint { display: none; }
+  .last-checked { font-size: 15px; }
   .search-size { flex-basis: 140px; }
   .answer-head { font-size: 22px; }
 }

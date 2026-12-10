@@ -21,11 +21,33 @@ The full brief and rules are in [docs/BRIEF.md](docs/BRIEF.md).
 
 Needs Node.js 20 or newer.
 
-```bash
-node server.js
-```
+1. **Set the store PIN (once).** Copy `.env.example` to `.env`, then put the 6-digit PIN after `EDIT_PIN=`.
+   `.env` is git-ignored, so the PIN never goes into the repo. The server won't start without it.
+   Changing the PIN signs every iPad out.
+2. Start the server:
 
-Then open http://localhost:8686.
+   ```bash
+   node server.js
+   ```
+
+3. Open http://localhost:8686, enter the PIN and your initials.
+
+The shared board and its log are saved in `data/`, and a CSV of each day's log is written to
+`exports/` the next day. Both folders are git-ignored. The full log can also be downloaded from
+http://localhost:8686/api/log.csv while unlocked. To start again from the made-up demo data, stop
+the server and delete `data/`.
+
+To try it from a phone or second computer on your own Wi-Fi, start it with `HOST=0.0.0.0 node server.js`
+and open `http://<this laptop's address>:8686`. Not on the work iPads until approved.
+
+## How the sync works
+
+- Every device shows the same board. A change on one appears on the others within a second or two.
+- Changes made while the Wi-Fi is down are kept on the device and sent when it reconnects. The
+  top bar shows **Live**, **Syncing**, or **Offline: changes will sync**.
+- If two devices change the same cell, the change made latest wins. Both changes go in the log.
+- The PIN is checked on the server. A correct PIN unlocks that device for 12 hours.
+  Five wrong PINs in 5 minutes blocks that device for 5 minutes.
 
 ## Using the grid
 
