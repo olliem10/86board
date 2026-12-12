@@ -11,3 +11,6 @@ exports/
 
 node_modules/
 .DS_Store
+
+# Dated backups of the board data (made-up data, never commit)
+backups/

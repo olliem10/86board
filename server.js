@@ -20,6 +20,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore } from './store.js';
+import { needsSizeChange, changeSizes } from './sizes.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -145,7 +146,7 @@ const readStyles = () => structuredClone(styleList);
 // are applied in the order they arrive, and are logged like board changes.
 
 const STYLE_CODE = /^[A-Z0-9]{2,12}$/;
-const STYLE_ACTIONS = { add: 'add style', edit: 'edit style', remove: 'remove style', move: 'reorder' };
+const STYLE_ACTIONS = { add: 'add style', edit: 'edit style', remove: 'remove style', move: 'reorder', sizes: 'size columns' };
 const cleanGroup = (g) => String(g || '').replace(/[\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
 
 function rangeText(sizes, all) {
@@ -256,6 +257,22 @@ const board = saved.board
 
 const seenIds = new Set(saved.ids);
 
+// ---------- One-off: new size columns (see sizes.js) ----------
+// Runs once, when the saved style list still has UK 13 and 14. A copy of the
+// board and style list is kept first; UK 3–12 is checked unchanged before saving.
+if (needsSizeChange(styleList)) {
+  const now = new Date().toISOString();
+  await store.keepBackup(`before-size-columns-${now.slice(0, 10)}`, { at: now, board, styles: styleList });
+  const r = changeSizes(styleList, board, { now, by: 'SYS', newId: () => crypto.randomUUID() });
+  await store.commit({ log: r.log, board: r.board, styles: r.styles, previousStyles: styleList });
+  for (const key of Object.keys(board)) delete board[key];
+  Object.assign(board, r.board);
+  setStyleList(r.styles);
+  for (const l of r.log) seenIds.add(l.id);
+  console.log(`Size columns changed to UK 3–12, 12.5, 13.5, 14.5. UK 3–12 unchanged (${r.checked} cells checked).`);
+  console.log(r.cleared.length ? `Cleared from UK 13/14 (in History): ${r.cleared.join(', ')}` : 'Nothing to clear in UK 13/14.');
+}
+
 // Runs board and settings writes one after another, never interleaved.
 let writeQueue = Promise.resolve();
 function serial(fn) {
@@ -270,7 +287,7 @@ const INITIALS = /^[A-Z]{1,4}$/;
 const ID = /^[A-Za-z0-9-]{8,64}$/;
 // How a cell change was made: tap, long-press, Delivery mode, or Undo.
 const SOURCES = ['tap', 'hold', 'delivery', 'undo'];
-const SOURCE_LABELS = { tap: 'tap', hold: 'long-press', delivery: 'delivery', undo: 'undo' };
+const SOURCE_LABELS = { tap: 'tap', hold: 'long-press', delivery: 'delivery', undo: 'undo', sizes: 'size columns change' };
 
 // Latest change wins: compare the time the change was made on the iPad, then the id as a tie-break.
 const isNewer = (at, id, prev) => !prev || at > prev.at || (at === prev.at && id > prev.id);

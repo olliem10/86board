@@ -80,7 +80,7 @@ In the order given. The model group is used for "same model, other colour" sugge
 
 ## 4. Sizes
 
-- Default columns: **UK 3, 3.5, 4 … 12 (half sizes), then 13, 14**, which is 21 columns.
+- Default columns: **UK 3, 3.5, 4 … 12 (half sizes), then 12.5, 13.5, 14.5**, which is 22 columns. (Was 13 and 14 until 12 Dec 2026.)
 - **Every style has its own size range** in the data file. Sizes outside it show as hatched ("not made"), never blank, so a blank always means "in stock".
 - **Size ranges are not confirmed.** Men's (M…) and women's (W…) styles in particular will have different runs. Fill in the real range for each style from the shelf labels before go-live. Don't guess.
 
