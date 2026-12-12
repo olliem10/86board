@@ -157,7 +157,9 @@ amber with a ⚠ sign.
 ## Search
 
 - **Shoe** box: part of a code, any case: `992` shows every 992, `992tb` shows one. A model group works too (`990v4`).
-- **UK size** box: `9`, `9.5` or `9½`. You can also type both in the shoe box: `992TB 9`.
+- **Size** box: a UK size (`9`, `9.5`, `9½`, `UK 9`) or an EU size (`43`, `EU 43`). Any number 30 or above is EU; below 30 is UK. You can also type both in the shoe box: `992TB 9`, `992TB 43` or `992TB EU 43`.
+  EU sizes are turned into the UK size (New Balance UK size guide, adult footwear) and the card shows both, e.g. `992TB · UK 9 (EU 43)`. The grid stays UK only.
+- Size columns: UK 3–12 in half sizes, then 12.5, 13.5 and 14.5. (UK 13 and 14 were replaced on 12 Dec 2026; see `sizes.js`.)
 - One style plus a size gives the answer: **in stock**, **out** (with nearby sizes and other colours that are in), or **not made**.
 - Several styles plus a size lists which are out, last pair, in stock or not made. Tap one to see its answer.
 - **×** clears the search.

@@ -11,7 +11,8 @@
 // Every store has:
 //   load()                        -> { board | null, styles, secret, ids }
 //   commit({ log, board, styles, previousStyles })   saves one change
-//   readLog({ newest })           -> { entries (oldest first), total }
+//   readLog() / readLogNewest(n)  -> { entries (oldest first), total }
+//   keepBackup(name, value)       keeps a copy (a file in data/, or a row in the database)
 
 import crypto from 'node:crypto';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, copyFileSync } from 'node:fs';
@@ -98,6 +99,10 @@ function openFiles(root, env) {
       await writeAtomic(boardFile, JSON.stringify(board))
         .catch((err) => console.error('Saving the board failed:', err));
     },
+    async keepBackup(name, value) {
+      await ensureDir();
+      await writeFile(path.join(dataDir, `${name}.json`), JSON.stringify(value, null, 1));
+    },
     async readLog() {
       const entries = await readAll();
       return { entries, total: entries.length };
@@ -178,6 +183,9 @@ async function openPostgres(url, repoStyles) {
       } finally {
         db.release();
       }
+    },
+    async keepBackup(name, value) {
+      await put(pool, `backup:${name}`, value);
     },
     async readLog() {
       const { rows } = await pool.query('select entry from nb86_log order by seq');

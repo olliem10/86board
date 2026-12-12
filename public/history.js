@@ -4,7 +4,7 @@
 import { el } from './dom.js';
 
 const STATE = { in: 'in stock', out: 'X', last: '/' };
-const HOW = { tap: 'tap', hold: 'long-press', delivery: 'delivery', undo: 'undo' };
+const HOW = { tap: 'tap', hold: 'long-press', delivery: 'delivery', undo: 'undo', sizes: 'size columns change' };
 
 function when(iso) {
   const d = new Date(iso);

@@ -7,7 +7,7 @@
 // It never stores board data: /api/... and styles.json always go to the server.
 // (The page keeps its own copy of the last board it saw, for offline viewing.)
 
-const CACHE = '86board-shell-v3';
+const CACHE = '86board-shell-v4';
 const SHELL = [
   '/',
   '/colours.css',
